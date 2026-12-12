@@ -1,0 +1,32 @@
+{
+  "title": "Nexus Test Quiz",
+  "settings": {
+    "question_time": 0.1,
+    "answer_time": 0.2,
+    "points_correct": 1000,
+    "speed_bonus": true,
+    "shuffle_options": false,
+    "max_players": 10
+  },
+  "questions": [
+    {
+      "question": "2 + 2 = ?",
+      "options": ["3", "4", "5", "6"],
+      "correct": 1
+    },
+    {
+      "question": "Python is a programming language?",
+      "options": ["Yes", "No"],
+      "correct": 0
+    },
+    {
+      "question": "What does CPU stand for?",
+      "options": [
+        "Central Processing Unit",
+        "Computer Personal Unit",
+        "Central Power Unit"
+      ],
+      "correct": 0
+    }
+  ]
+}

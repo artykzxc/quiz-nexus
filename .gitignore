@@ -7,3 +7,9 @@ questions.json
 .idea/
 .vscode/
 .DS_Store
+# Testing
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
