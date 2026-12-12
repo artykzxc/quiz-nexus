@@ -1,0 +1,18 @@
+[run]
+branch = True
+relative_files = False
+include =
+    */game.py
+    */server.py
+
+[paths]
+server =
+    server.py
+    */quiz_server/server.py
+
+[report]
+show_missing = True
+precision = 2
+
+[html]
+directory = htmlcov
