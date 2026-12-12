@@ -1,14 +1,17 @@
 [run]
 branch = True
-relative_files = False
 include =
-    */game.py
-    */server.py
+    */quiz/game.py
+    */quiz/core/*
+    */quiz_server/server.py
+omit =
+    */site-packages/*
+    */.venv/*
 
 [paths]
 server =
-    server.py
-    */quiz_server/server.py
+    .
+    /tmp/pytest-of-*/*/*/quiz_server
 
 [report]
 show_missing = True
