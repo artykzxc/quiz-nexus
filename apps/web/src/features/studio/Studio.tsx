@@ -6,7 +6,7 @@ const fresh=():Quiz=>({title:'Новая викторина',settings:{question_
 async function api<T>(url:string,method='GET',body?:unknown):Promise<T>{const r=await fetch(url,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});if(!r.ok)throw new Error('Ошибка сервера: '+r.status);return r.json() as Promise<T>;}
 export function Studio(){const [library,setLibrary]=useState<SavedQuiz[]>([]);const [quiz,setQuiz]=useState<Quiz>(fresh);const [id,setId]=useState<string|null>(null);const [index,setIndex]=useState(0);const [dirty,setDirty]=useState(false);const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [preview,setPreview]=useState(false);
 const refresh=async()=>setLibrary(await api<SavedQuiz[]>('/api/quizzes'));
-useEffect(()=>{void refresh().catch(e=>setMessage(String(e)));},[]);
+useEffect(()=>{let active=true;const selected=new URLSearchParams(window.location.search).get('quiz');void api<SavedQuiz[]>('/api/quizzes').then(items=>{if(!active)return;setLibrary(items);if(selected){const item=items.find(q=>q.id===selected);if(item){setQuiz(structuredClone(item));setId(item.id);setIndex(0);setDirty(false);}else setMessage('Викторина не найдена');}}).catch(e=>{if(active)setMessage(String(e));});return()=>{active=false;};},[]);
 useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
 const change=(q:Quiz)=>{setQuiz(q);setDirty(true);};const q=quiz.questions[index];
 const update=(next:Question)=>change({...quiz,questions:quiz.questions.map((v,i)=>i===index?next:v)});
