@@ -13,3 +13,15 @@ questions.json
 .coverage.*
 htmlcov/
 coverage.xml
+
+# Nexus TypeScript
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
