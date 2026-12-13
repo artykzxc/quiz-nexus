@@ -1,0 +1,12 @@
+import { describe, expect, it } from 'vitest';
+import { GameSession, GameClock } from '../../packages/engine/src/index';
+import type { Quiz } from '@nexus/protocol';
+const quiz: Quiz = {title:'Test',settings:{question_time:5,answer_time:20,points_correct:1000,speed_bonus:true,shuffle_options:false},questions:[{question:'2+2?',options:['4','5'],correct:0}]};
+function setup(){let now=0,n=0;const game=new GameSession(quiz,()=>now,()=>0,()=>String(++n));return {game,advance:(ms:number)=>{now+=ms;}};}
+describe('Nexus Core',()=>{
+ it('runs complete game and hides correct answer until results',()=>{const {game,advance}=setup();const t=game.join('Ada')!;expect(game.start()).toBe(true);expect(game.snapshot().question).not.toHaveProperty('options');advance(5000);expect(game.tick()).toBe(true);expect(game.snapshot().question).not.toHaveProperty('correct');expect(game.submit(t,0)).toBe(true);expect(game.submit(t,0)).toBe(false);advance(20300);game.tick();expect(game.snapshot().question).toHaveProperty('correct',0);advance(5000);game.tick();expect(game.phase).toBe('finished');expect(game.summary()?.accuracy).toBe(100);expect(game.leaderboard()[0]?.score).toBe(1000);});
+ it('freezes time and rejects answers while paused',()=>{const {game,advance}=setup();const t=game.join('Ada')!;game.start();game.skip();advance(10000);game.pause();advance(50000);expect(game.submit(t,0)).toBe(false);expect(game.tick()).toBe(false);game.resume();expect(game.submit(t,0)).toBe(true);expect(game.leaderboard()[0]?.score).toBe(750);});
+ it('rejects duplicate names, invalid choices and late answers',()=>{const {game,advance}=setup();const t=game.join(' Ada ')!;expect(game.join('ada')).toBeNull();game.start();expect(game.join('Bob')).toBeNull();game.skip();expect(game.submit(t,-1)).toBe(false);advance(20300);expect(game.submit(t,0)).toBe(false);});
+ it('preserves correct index after shuffle',()=>{const g=new GameSession({...quiz,settings:{...quiz.settings,shuffle_options:true},questions:[{question:'Q',options:['a','b','c'],correct:0}]},()=>0,()=>0,()=> 't');g.join('A');g.start();g.skip();expect(g.snapshot().question?.options).toEqual(['b','c','a']);expect(g.submit('t',2)).toBe(true);expect(g.leaderboard()[0]?.score).toBe(1000);});
+ it('clock pauses independently',()=>{let now=0;const c=new GameClock(()=>now);c.start(100);now=20;c.pause();now=200;expect(c.remaining()).toBe(80);c.resume();now=280;expect(c.remaining()).toBe(0);});
+});
