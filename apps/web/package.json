@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@nexus/protocol": "^2.0.0-alpha.1",
+    "@nexus/ui": "^2.0.0-alpha.1",
     "lucide-react": "^1.91.0",
     "motion": "^15.0.2",
     "react": "^19.3.1",

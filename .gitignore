@@ -25,3 +25,5 @@ coverage/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+/data/quizzes/
