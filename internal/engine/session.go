@@ -3,13 +3,17 @@ package engine
 import (
 	crand "crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math/rand"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 )
+
+var ErrNameTaken = errors.New("name taken")
 
 type SessionAnswer struct {
 	Choice    int   `json:"choice"`
@@ -24,6 +28,7 @@ type sessionPlayer struct {
 }
 type Session struct {
 	mu         sync.Mutex
+	answered   int
 	clock      *Clock
 	phase      string
 	index      int
@@ -33,6 +38,7 @@ type Session struct {
 	players    map[string]*sessionPlayer
 }
 type SessionView struct {
+	Name      string         `json:"name,omitempty"`
 	Phase     string         `json:"phase"`
 	Index     int            `json:"index"`
 	Total     int            `json:"total"`
@@ -86,7 +92,7 @@ func (s *Session) Join(raw string) (string, error) {
 	}
 	for _, p := range s.players {
 		if strings.EqualFold(p.name, name) {
-			return "", fmt.Errorf("name taken")
+			return "", ErrNameTaken
 		}
 	}
 	var b [32]byte
@@ -118,6 +124,7 @@ func (s *Session) running() bool { return s.phase != "lobby" && s.phase != "fini
 func (s *Session) advance() {
 	switch s.phase {
 	case "lobby", "results":
+		s.answered = 0
 		s.index++
 		if s.index >= len(s.questions) {
 			s.phase = "finished"
@@ -196,6 +203,7 @@ func (s *Session) Submit(token string, index, choice int) bool {
 	correct := choice == q.Correct
 	points := ScoreAnswer(q.Settings, correct, time.Duration(c.ElapsedMs)*time.Millisecond)
 	p.answers[index] = SessionAnswer{choice, correct, points, c.ElapsedMs}
+	s.answered++
 	p.score += points
 	return true
 }
@@ -213,13 +221,10 @@ func (s *Session) View(token string) SessionView {
 			correct := q.Correct
 			v.Correct = &correct
 		}
-		for _, p := range s.players {
-			if _, ok := p.answers[s.index]; ok {
-				v.Answered++
-			}
-		}
+		v.Answered = s.answered
 	}
 	if p := s.players[token]; p != nil {
+		v.Name = p.name
 		if a, ok := p.answers[s.index]; ok {
 			choice := a.Choice
 			v.OwnAnswer = &choice
@@ -233,4 +238,44 @@ func (s *Session) View(token string) SessionView {
 		}
 	}
 	return v
+}
+
+// Standing deliberately excludes the credential used for reconnecting.
+type Standing struct {
+	Name  string `json:"name"`
+	Score int    `json:"score"`
+	Right int    `json:"right"`
+}
+
+// Report is for the local host and the projector after answers close.
+func (s *Session) Report() ([]Standing, []int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var counts []int
+	if s.phase == "results" {
+		counts = make([]int, len(s.questions[s.index].Options))
+	}
+	rows := make([]Standing, 0, len(s.players))
+	for _, p := range s.players {
+		row := Standing{Name: p.name}
+		if s.phase == "results" || s.phase == "finished" {
+			row.Score = p.score
+			for _, a := range p.answers {
+				if a.Correct {
+					row.Right++
+				}
+			}
+		}
+		if a, ok := p.answers[s.index]; ok && counts != nil {
+			counts[a.Choice]++
+		}
+		rows = append(rows, row)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Score != rows[j].Score {
+			return rows[i].Score > rows[j].Score
+		}
+		return rows[i].Name < rows[j].Name
+	})
+	return rows, counts
 }

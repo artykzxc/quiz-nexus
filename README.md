@@ -1,142 +1,72 @@
+# Quiz Nexus · First Playable
 
-# QUIZ NEXUS
+Живая викторина для локальной сети. Ведущий управляет игрой из окна Wails,
+проектор открывается в отдельной вкладке, участники играют в браузере.
+На этой ветке Go отвечает за состояние комнаты, а Svelte 5 за три интерфейса.
 
-> Knowledge in motion.
+## Первая игра
 
-Интерактивная платформа для проведения живых
-викторин, обучения и взаимодействия с аудиторией.
+1. Откройте `bin/quiz-nexus` на Linux или `bin/QuizNexus.exe` на Windows после сборки.
+2. Выберите «Космическая разминка» или «Открыть JSON». [Пример файла](apps/live/src/demo.json).
+3. Нажмите «Проектор» для публичного экрана. Он открывается в браузере этого компьютера.
+4. Подключите телефоны к общей сети и отсканируйте QR-код. Для пробы на одном
+   устройстве нажмите «Войти с этого компьютера».
+5. Когда участники появятся в комнате, нажмите «Начать игру». В пробной игре
+   после разбора каждого вопроса ведущий сам запускает следующий этап.
 
-Quiz Nexus — самостоятельное развитие оригинального
-проекта Quiz, построенное на современной архитектуре
-TypeScript.
+Одна комната живёт в памяти до её закрытия или выхода из приложения. Итоги
+пока не сохраняются. При перезагрузке той же вкладки игрок возвращается
+с прежним ответом и баллами, если браузер разрешает sessionStorage.
+Новые участники входят только до старта. Итоговый рейтинг с именами виден
+на проекторе. Для пробы можно использовать псевдонимы.
 
-## Development status
+## Подключение
 
-Version: 2.0.0-alpha.1
+Приложение показывает QR-код для одного из частных IPv4-адресов. Если активны
+несколько сетей, выберите адрес сети класса в списке. Адрес 127.0.0.1
+доступен только на этом компьютере. В некоторых сетях устройства изолированы
+друг от друга. Автоматической проверки доступности с телефона пока нет.
 
-Проект находится в активной разработке.
+Используйте доверенную локальную сеть. Транспорт HTTP/WS без шифрования.
+Ссылка даёт доступ к комнате. Не публикуйте её за пределами аудитории.
+Подключение через мобильный интернет и туннели в этой версии отсутствует.
 
-## Available features
+## Сборка
 
-- Nexus Command Center
-- Aura Design System
-- Aura, Ocean and AMOLED themes
-- Quiz Studio
-- Quiz editor
-- JSON import and export
-- Persistent quiz storage
-- REST API
-- Responsive application interface
-
-## Roadmap
-
-- [x] TypeScript Foundation
-- [x] Application Bootstrap
-- [x] Aura Design System
-- [x] Initial Quiz Studio implementation
-- [ ] Command Center Evolution
-- [ ] Game Engine
-- [ ] Real-time WebSocket Protocol
-- [ ] Live Arena
-- [ ] Mobile Player Experience
-- [ ] Analytics Lab
-- [ ] Cinematic Experience
-- [ ] Production Release
-
-## Technology stack
-
-### Frontend
-
-- React
-- TypeScript
-- Vite
-- Motion
-- Lucide
-- Zustand
-- Recharts
-
-### Backend
-
-- Node.js
-- Fastify
-- WebSocket
-- Zod
-
-### Architecture
-
-- npm Workspaces
-- Shared protocol
-- Modular game engine
-- Shared UI components
-- Vitest
-
-## Getting started
-
-Requirements:
-
-- Node.js 22+
-- npm
-
-Install dependencies:
+Понадобятся Go согласно go.mod, Node.js 22+ и npm. Linux-сборка использует
+CGO, GTK 3, WebKitGTK 4.1 и pkg-config. Для запуска на Windows нужен WebView2.
+Скрипт сначала собирает Svelte и затем встраивает ресурсы в бинарный файл.
 
 ```sh
 npm ci
+npm run desktop
 ```
 
-Start development:
+Сборка Windows x64 с Linux или Windows выполняется командой
+`npm run desktop -- windows`. Полученный файл не подписан. Установщика пока нет.
+
+## Разработка и проверки
 
 ```sh
-npm run dev
+go test -race ./...
+go vet ./...
+go build ./...
+npm run live:check
+npm run live:smoke
 ```
 
-Frontend: http://localhost:5173
+Для браузерной проверки нужен Chromium по пути `/usr/bin/chromium` или в
+переменной CHROMIUM. Она запускает тестовый сервер на портах 8787 и 8788.
+Тест создаёт две независимые мобильные сессии, загружает JSON, проверяет
+паузу, переподключение, ответы, экран проектора и итоги.
 
-Backend: http://localhost:8787
+Для запуска без Wails выполните `npm run build -w @nexus/live`, затем
+`go run ./cmd/server`. Откройте приватную ссылку ведущего из терминала.
+Не передавайте её участникам. После изменения Svelte пересоберите клиент
+и перезапустите Go. Сетевые границы описаны в [документации](docs/architecture/go-foundation.md).
 
-## Production build
+Сохранённое поколение React/Fastify находится в apps/web, apps/server и packages.
+Команда `npm run dev` запускает его и занимает тот же порт 8787.
+[Исходный Quiz на Python](https://github.com/artykzxc/quiz).
 
-```sh
-npm run typecheck
-npm run build
-npm start
-```
-
-Application: http://localhost:8787
-
-## Project structure
-
-```text
-apps/
-  server/       Fastify backend
-  web/          React application
-
-packages/
-  engine/       Game engine
-  protocol/     Shared data contracts
-  ui/           Aura Design System
-
-docs/           Project documentation
-tests/          Automated tests
-data/           Local application storage
-```
-
-## Project origins
-
-Quiz Nexus originated from Quiz Classic,
-a Python-based interactive quiz platform.
-
-The original project is preserved independently:
-
-https://github.com/artykzxc/quiz
-
-## Author
-
-Artyk Asanov
-
-GitHub: https://github.com/artykzxc
-
-## License
-
-UNLICENSED
-
-Copyright retained by the author.
+Автор — Artyk Asanov. Лицензия — UNLICENSED.

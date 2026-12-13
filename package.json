@@ -18,7 +18,10 @@
     "test:coverage": "vitest run --coverage",
     "format": "prettier --write apps packages tests/nexus",
     "format:check": "prettier --check apps packages tests/nexus",
-    "start": "npm run start -w @nexus/server"
+    "start": "npm run start -w @nexus/server",
+    "desktop": "node scripts/build-live.mjs",
+    "live:check": "npm run check -w @nexus/live",
+    "live:smoke": "npm run build -w @nexus/live && go build -o bin/server ./cmd/server && npm run smoke -w @nexus/live"
   },
   "engines": {
     "node": ">=22"

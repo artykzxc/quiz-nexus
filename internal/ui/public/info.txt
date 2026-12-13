@@ -1,0 +1,1 @@
+Build the Svelte client with npm run build -w @nexus/live before building Go binaries.
