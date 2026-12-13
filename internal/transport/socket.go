@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/artykzxc/quiz-nexus/internal/live"
@@ -20,6 +21,20 @@ type reply struct {
 }
 
 func Client(ctx context.Context, room *live.Room, admin bool, key string) http.Handler {
+	return client(ctx, room, admin, key, "")
+}
+func PublicPlayer(ctx context.Context, room *live.Room, id string) http.Handler {
+	handler := client(ctx, room, false, "", id)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/assets/") && ((r.URL.Path != "/" && r.URL.Path != "/ws/player") || r.URL.Query().Get("room") != id) {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		handler.ServeHTTP(w, r)
+	})
+}
+func client(ctx context.Context, room *live.Room, admin bool, key, id string) http.Handler {
 	mux := http.NewServeMux()
 	files := http.FileServerFS(ui.Assets())
 	mux.Handle("GET /assets/", files)
@@ -33,7 +48,7 @@ func Client(ctx context.Context, room *live.Room, admin bool, key string) http.H
 	if admin {
 		mux.Handle("/api/health", Admin())
 		mux.HandleFunc("GET /stage", page)
-		mux.Handle("GET /ws/stage", socket(ctx, room, live.Stage, ""))
+		mux.Handle("GET /ws/stage", socket(ctx, room, live.Stage, "", ""))
 		if key != "" {
 			mux.HandleFunc("GET /host", page)
 			mux.HandleFunc("POST /studio", func(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +70,7 @@ func Client(ctx context.Context, room *live.Room, admin bool, key string) http.H
 				w.Header().Set("Cache-Control", "no-store")
 				io.WriteString(w, result)
 			})
-			mux.Handle("GET /ws/host", socket(ctx, room, live.Host, key))
+			mux.Handle("GET /ws/host", socket(ctx, room, live.Host, key, ""))
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
@@ -68,13 +83,17 @@ func Client(ctx context.Context, room *live.Room, admin bool, key string) http.H
 	}
 	mux.Handle("/api/health", Player())
 	mux.HandleFunc("GET /{$}", page)
-	mux.Handle("GET /ws/player", socket(ctx, room, live.Player, ""))
+	mux.Handle("GET /ws/player", socket(ctx, room, live.Player, "", id))
 	return mux
 }
 
-func socket(parent context.Context, room *live.Room, role live.Role, key string) http.HandlerFunc {
+func socket(parent context.Context, room *live.Room, role live.Role, key, published string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "http://"+r.Host {
+		scheme := "http://"
+		if published != "" {
+			scheme = "https://"
+		}
+		if r.Header.Get("Origin") != scheme+r.Host {
 			http.Error(w, "invalid origin", 403)
 			return
 		}
@@ -160,6 +179,9 @@ func socket(parent context.Context, room *live.Room, role live.Role, key string)
 				case live.Stage:
 					return
 				case live.Player:
+					if published != "" && c.Room != published {
+						return
+					}
 					var next string
 					next, err = room.Play(c, token)
 					if err == nil && token == "" {

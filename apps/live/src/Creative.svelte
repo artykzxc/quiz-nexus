@@ -252,6 +252,7 @@
               {send}
               {online}
               games={page === "games"}
+              repeat={(draft) => (documentData = draft)}
               copy={(id) => open("source", id)}
             />
           {/if}

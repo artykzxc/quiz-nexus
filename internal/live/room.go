@@ -22,21 +22,28 @@ const (
 	Host
 )
 
+type Atmosphere struct {
+	Theme  string `json:"theme"`
+	Motion bool   `json:"motion"`
+}
 type Command struct {
-	ID      string          `json:"id"`
-	Type    string          `json:"type"`
-	Room    string          `json:"room"`
-	Phase   string          `json:"phase"`
-	Index   int             `json:"index"`
-	Choice  *int            `json:"choice"`
-	Name    string          `json:"name"`
-	Token   string          `json:"token"`
-	Quiz    json.RawMessage `json:"quiz"`
-	Address string          `json:"address"`
+	Atmosphere Atmosphere      `json:"atmosphere"`
+	ID         string          `json:"id"`
+	Type       string          `json:"type"`
+	Room       string          `json:"room"`
+	Phase      string          `json:"phase"`
+	Index      int             `json:"index"`
+	Choice     *int            `json:"choice"`
+	Name       string          `json:"name"`
+	Token      string          `json:"token"`
+	Quiz       json.RawMessage `json:"quiz"`
+	Address    string          `json:"address"`
 }
 
 type View struct {
 	engine.SessionView
+	Atmosphere     Atmosphere         `json:"atmosphere"`
+	Internet       *Internet          `json:"internet,omitempty"`
 	Rehearsal      bool               `json:"rehearsal,omitempty"`
 	CanRetry       bool               `json:"canRetry,omitempty"`
 	ReportID       string             `json:"reportID,omitempty"`
@@ -56,6 +63,8 @@ type View struct {
 }
 
 type Room struct {
+	atmosphere Atmosphere
+	broadcast
 	virtual []string
 	archive
 	mu                     sync.Mutex
@@ -71,7 +80,7 @@ type Room struct {
 }
 
 func New(addresses []string) *Room {
-	r := &Room{changed: make(chan struct{})}
+	r := &Room{atmosphere: Atmosphere{"cosmic", true}, changed: make(chan struct{})}
 	for _, addr := range addresses {
 		r.networks = append(r.networks, Network{Address: addr, Label: addr, Kind: "lan"})
 	}
@@ -115,19 +124,21 @@ func (r *Room) advanceInstant() {
 func (r *Room) invite(addr string) {
 	r.selected = addr
 	r.link = addr + "/?room=" + r.id
-	png, err := qrcode.Encode(r.link, qrcode.Medium, 384)
+	r.qr = qrImage(r.link)
+}
+func qrImage(link string) string {
+	png, err := qrcode.Encode(link, qrcode.Medium, 384)
 	if err != nil {
-		r.qr = ""
-		return
+		return ""
 	}
-	r.qr = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
 }
 
 // Snapshot and subscription are acquired together to avoid lost notifications.
 func (r *Room) Snapshot(role Role, token string) (View, <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v := View{Revision: r.revision}
+	v := View{Revision: r.revision, Atmosphere: r.atmosphere}
 	v.Phase = "empty"
 	if role == Host {
 		v.Networks = r.networks
@@ -155,6 +166,11 @@ func (r *Room) Snapshot(role Role, token string) (View, <-chan struct{}) {
 	v.Connected = len(r.connections)
 	v.SessionView = r.session.View(token)
 	if role != Player {
+		if v.Phase == "lobby" && (role == Host || (r.status != nil && r.status.State == "online")) {
+			v.Internet = r.status
+		} else if role == Host && r.status != nil {
+			v.Internet = &Internet{State: r.status.State, Message: r.status.Message}
+		}
 		v.Rehearsal = len(r.virtual) > 0
 		if v.Phase == "lobby" && !v.Rehearsal {
 			v.Link = r.link
@@ -185,6 +201,13 @@ func (r *Room) Control(c Command) error {
 	}
 	var ok bool
 	switch c.Type {
+	case "atmosphere":
+		switch c.Atmosphere.Theme {
+		case "cosmic", "academic", "cyber", "festival":
+			r.atmosphere = c.Atmosphere
+			r.signal()
+			return nil
+		}
 	case "address":
 		if len(r.virtual) > 0 {
 			break
@@ -199,7 +222,14 @@ func (r *Room) Control(c Command) error {
 				break
 			}
 		}
+	case "internetOn":
+		return r.startInternet()
+	case "internetOff":
+		r.stopInternet()
+		r.signal()
+		return nil
 	case "close":
+		r.stopInternet()
 		r.virtual = nil
 		r.connections = nil
 		r.session = nil
@@ -212,6 +242,9 @@ func (r *Room) Control(c Command) error {
 		ok = v.Phase == "finished" && r.store != nil
 	case "start":
 		ok = len(r.connections) > 0 && r.session.Start()
+		if ok && r.status != nil && r.status.State != "online" {
+			r.stopInternet()
+		}
 	case "skip":
 		ok = !v.Clock.Paused && r.session.Skip()
 	case "pause":

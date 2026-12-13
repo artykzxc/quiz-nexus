@@ -30,7 +30,14 @@ type Catalog struct {
 	Quizzes []Entry `json:"quizzes"`
 	Games   []Entry `json:"games"`
 }
+type Comparison struct {
+	Time    int64 `json:"time"`
+	Players int   `json:"players"`
+	Right   []int `json:"right"`
+}
 type Result struct {
+	Previous *Comparison `json:"previous,omitempty"`
+
 	Roster    []engine.Standing  `json:"roster"`
 	Questions []engine.Breakdown `json:"questions"`
 }
@@ -93,7 +100,14 @@ func initSchema(db *sql.DB) error {
 		if _, err = tx.Exec(`CREATE TABLE drafts(id TEXT PRIMARY KEY,title TEXT NOT NULL,updated INTEGER NOT NULL,total INTEGER NOT NULL,body BLOB NOT NULL,version INTEGER NOT NULL); PRAGMA user_version=2;`); err != nil {
 			return err
 		}
+		fallthrough
 	case 2:
+		if _, err = tx.Exec(`ALTER TABLE games ADD COLUMN quiz_key TEXT;
+  CREATE INDEX games_by_quiz ON games(quiz_key,finished);
+  PRAGMA user_version=3;`); err != nil {
+			return err
+		}
+	case 3:
 	default:
 		return fmt.Errorf("unsupported workspace version %d", version)
 	}
@@ -102,9 +116,8 @@ func initSchema(db *sql.DB) error {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-func (s *Store) SaveQuiz(q engine.Quiz) error {
-	_, err := saveQuiz(s.db, q)
-	return err
+func (s *Store) SaveQuiz(q engine.Quiz) (string, error) {
+	return saveQuiz(s.db, q)
 }
 
 type executor interface {
@@ -121,12 +134,13 @@ func saveQuiz(db executor, q engine.Quiz) (string, error) {
 	return id, err
 }
 
-func (s *Store) SaveResult(id, title string, result Result) error {
+func (s *Store) SaveResult(id, title, quizKey string, result Result) error {
+	result.Previous = nil
 	body, err := json.Marshal(result)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO games VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, id, title, time.Now().UnixMilli(), len(result.Questions), len(result.Roster), body)
+	_, err = s.db.Exec(`INSERT INTO games(id,title,finished,total,players,body,quiz_key) VALUES(?,?,?,?,?,?,NULLIF(?,'')) ON CONFLICT(id) DO NOTHING`, id, title, time.Now().UnixMilli(), len(result.Questions), len(result.Roster), body, quizKey)
 	return err
 }
 
@@ -172,6 +186,23 @@ func (s *Store) Result(id string) (*Result, error) {
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
 		return nil, err
+	}
+	var prev Comparison
+	var prior Result
+	err := s.db.QueryRow(`SELECT p.finished,p.players,p.body FROM games p JOIN games g ON g.quiz_key=p.quiz_key
+ WHERE g.id=? AND (p.finished,p.rowid)<(g.finished,g.rowid)
+ ORDER BY p.finished DESC,p.rowid DESC LIMIT 1`, id).Scan(&prev.Time, &prev.Players, &body)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil && prev.Players > 0 && json.Unmarshal(body, &prior) == nil && len(prior.Questions) == len(r.Questions) {
+		for _, q := range prior.Questions {
+			if q.Correct < 0 || q.Correct >= len(q.Counts) {
+				return &r, nil
+			}
+			prev.Right = append(prev.Right, q.Counts[q.Correct])
+		}
+		r.Previous = &prev
 	}
 	return &r, nil
 }

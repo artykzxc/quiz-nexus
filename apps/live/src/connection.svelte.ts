@@ -11,10 +11,21 @@ export type Entry = {
 };
 type Standing = { name: string; score: number; right: number };
 export type View = {
+  atmosphere: {
+    theme: "cosmic" | "cyber" | "academic" | "festival";
+    motion: boolean;
+  };
+  internet?: {
+    state: "starting" | "online" | "error";
+    qr?: string;
+    link?: string;
+    message?: string;
+  };
   rehearsal?: boolean;
   catalog?: { quizzes: Entry[]; games: Entry[]; drafts: Entry[] };
   reportID?: string;
   report?: {
+    previous?: { time: number; players: number; right: number[] };
     roster: Standing[];
     questions: {
       text: string;
@@ -47,7 +58,7 @@ export type View = {
   score?: number;
   ownResult?: { correct: boolean; points: number };
   counts?: number[];
-  clock: { paused: boolean; remainingMs: number | null };
+  clock: { elapsedMs: number; paused: boolean; remainingMs: number | null };
   roster?: Standing[];
   link?: string;
   qr?: string;
@@ -119,12 +130,13 @@ export function connect() {
   }
   function open() {
     if (stopped) return;
-    const ws = new WebSocket(
-      "ws://" +
-        location.host +
-        "/ws/" +
-        (host ? "host" : stage ? "stage" : "player"),
+    const url = new URL(
+      "/ws/" + (host ? "host" : stage ? "stage" : "player"),
+      location.href,
     );
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    if (player) url.searchParams.set("room", room);
+    const ws = new WebSocket(url);
     socket = ws;
     ws.onopen = () => {
       if (host)

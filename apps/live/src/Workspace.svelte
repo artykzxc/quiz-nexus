@@ -1,16 +1,20 @@
 <script lang="ts">
   import { Pencil, Play, Trash2, ArrowLeft, ChartColumn } from "@lucide/svelte";
+  import Insights from "./Insights.svelte";
+  import type { DocumentData } from "./studio";
   import Formula from "./Formula.svelte";
   import type { View, Entry } from "./connection.svelte";
   let {
     view,
     games,
     copy,
+    repeat,
     send,
     online,
   }: {
     view: View;
     games: boolean;
+    repeat: (draft: DocumentData) => void;
     copy: (id: string) => void;
     send: (type: string, extra?: Record<string, unknown>) => Promise<void>;
     online: boolean;
@@ -41,6 +45,11 @@
   <p>
     {date.format(current.time)} · Участников {current.players} · Вопросов {current.total}
   </p>
+  {#key current.id}<Insights
+      report={view.report}
+      entry={current}
+      {repeat}
+    />{/key}
   <div class="panel ranking">
     {#each view.report.roster as p, i}
       <div>

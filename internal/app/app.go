@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/artykzxc/quiz-nexus/internal/config"
+	"github.com/artykzxc/quiz-nexus/internal/connect"
 	"github.com/artykzxc/quiz-nexus/internal/live"
 	"github.com/artykzxc/quiz-nexus/internal/transport"
 	"github.com/artykzxc/quiz-nexus/internal/workspace"
@@ -52,6 +53,9 @@ func Start(parent context.Context, cfg config.Config, browserHost bool) (*App, e
 		slog.Error("open workspace", "error", err)
 	}
 	a.Room.Attach(a.store)
+	a.Room.EnableInternet(ctx, func(ctx context.Context, id string, ready func(string)) error {
+		return connect.Run(ctx, id, transport.PublicPlayer(ctx, a.Room, id), ready)
+	})
 	key := ""
 	if browserHost {
 		key = rand.Text()
@@ -72,6 +76,7 @@ func Start(parent context.Context, cfg config.Config, browserHost bool) (*App, e
 
 func (a *App) Close() {
 	a.cancel()
+	a.Room.ShutdownInternet()
 	if a.store != nil {
 		defer a.store.Close()
 	}

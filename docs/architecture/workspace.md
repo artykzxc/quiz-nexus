@@ -1,7 +1,7 @@
 # Local workspace
 
 The desktop application and standalone server open a per-user SQLite database.
-Schema version 2 uses PRAGMA user_version and a transaction for initialization.
+Schema version 3 uses PRAGMA user_version and a transaction for initialization.
 If opening fails, the host sees a warning and can run a volatile session.
 The smoke test uses a dedicated temporary directory.
 
@@ -16,12 +16,11 @@ The smoke test uses a dedicated temporary directory.
   No reconnect keys, room credentials or per-player answer logs are stored.
 
 Database access is limited to the host at the room boundary. Reads for the
-catalog return metadata. Opening a report fetches one body. The database is
-not queried on individual answers. A final write happens synchronously on
+catalog return metadata. Opening a report fetches at most two bodies.
+The database is not queried on individual answers. A final write happens synchronously on
 both automatic and manual completion. If it fails, the live ranking stays
 available and the host can retry before closing. In-progress sessions are
 volatile. Preferences and restart checkpoints need future migrations.
-
 
 ## Studio
 
@@ -37,3 +36,19 @@ Only catalog metadata appears in Host snapshots. Player and Stage do not have
 editor endpoints. A rehearsal runs an isolated session with up to six virtual
 players and no invitations. The scheduler submits answers against active time.
 No quiz or history entry is written by rehearsal.
+
+## Insights
+
+Migration 2 to 3 adds a nullable quiz_key and an index on quiz_key and finished
+to games. The key is the existing digest of the validated quiz before shuffling.
+It includes settings and title. Older rows remain unlinked. Opening a report
+looks up the preceding retained game with the same digest, breaking timestamp
+ties by rowid. Each game's correct count uses its own displayed option order.
+Only the date, player count and correct counts from the prior game are returned.
+The comparison is calculated on read so deleting a report also removes its
+contribution. It describes groups and makes no assumptions about identity.
+
+The editor builds an independent draft from the selected report questions,
+including displayed options and their correct indices. It starts with Studio
+defaults because a report does not retain custom settings. This works after
+removing the quiz from the library.

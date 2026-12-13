@@ -14,10 +14,28 @@
     Wifi,
   } from "@lucide/svelte";
   import { connect, player, host, stage } from "./connection.svelte";
+  import Atmosphere from "./Atmosphere.svelte";
+  import Internet from "./Internet.svelte";
+  import "./arena.css";
   import Formula from "./Formula.svelte";
   const creative = host ? import("./Creative.svelte") : undefined;
   const { ui, send, project, preview } = connect();
   let v = $derived(ui.view);
+  let arena = $derived(v && v.phase !== "empty");
+  const remote = player && location.protocol === "https:";
+  let remaining = $derived(
+    v?.clock.remainingMs == null
+      ? null
+      : Math.max(
+          0,
+          v.clock.remainingMs - (v.clock.paused ? 0 : ui.now - ui.received),
+        ),
+  );
+  let progress = $derived(
+    remaining == null || v?.clock.remainingMs == null
+      ? null
+      : remaining / Math.max(1, v.clock.remainingMs + v.clock.elapsedMs),
+  );
   let name = $state("");
 
   let confirmClose = $state(false);
@@ -34,25 +52,19 @@
     empty: "",
   };
   let seconds = $derived(
-    v?.clock.remainingMs == null
-      ? null
-      : Math.max(
-          0,
-          Math.ceil(
-            (v.clock.remainingMs -
-              (v.clock.paused ? 0 : ui.now - ui.received)) /
-              1000,
-          ),
-        ),
+    remaining === null ? null : Math.ceil(remaining / 1000),
   );
 </script>
 
 <div
   class:desk={host && v?.phase === "empty"}
+  data-theme={arena ? v?.atmosphere.theme : undefined}
+  class:still={arena && !v?.atmosphere.motion}
   class:stage
   class:player
   class="shell"
 >
+  {#if arena}<div aria-hidden="true" class="scenery"><div></div></div>{/if}
   <header>
     <div class="brand">
       <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -75,6 +87,7 @@
             : v?.name || "На связи"
         : "Подключение…"}
     </div>
+    {#if !player && v && arena}<Atmosphere view={v} {send} />{/if}
     {#if stage}<button
         class="icon"
         title="На весь экран"
@@ -100,6 +113,11 @@
     {#if v?.rehearsal}<div class="eyebrow"><Orbit />Репетиция</div>{/if}
     {#if ui.error}<div role="alert">{ui.error}</div>{/if}
     {#if host && v?.warning}<div role="alert">{v.warning}</div>{/if}
+    {#if host && v?.phase !== "lobby" && v?.internet?.state === "error"}<div
+        role="alert"
+      >
+        {v.internet.message}. Локальная игра продолжается.
+      </div>{/if}
     {#if confirmClose}
       <div class="panel center">
         <h2>Закрыть комнату?</h2>
@@ -138,6 +156,8 @@
         <small>
           Ведущий может сохранить имя и баллы. Имя будет видно на общем экране.
           Можно использовать псевдоним.
+          {#if remote}Интернет-вход экспериментальный. Данные проходят через
+            Cloudflare.{/if}
         </small>
         <label for="name">Ваше имя</label>
         <input
@@ -177,7 +197,7 @@
       {:else}
         <div class="eyebrow"><Radio /> Сбор участников</div>
         <h2>{v.title}</h2>
-        <div class="split">
+        <div class="split" class:dual={v.internet?.state === "online"}>
           <section class="panel center">
             {#if v.rehearsal}<h3>Виртуальная аудитория</h3>
               <p>
@@ -229,6 +249,13 @@
               {/if}
             {/if}
           </section>
+          {#if v.internet?.state === "online"}
+            <section class="panel center remote">
+              <img src={v.internet.qr} alt="QR-код через интернет" />
+              <strong>Мобильный интернет</strong>
+              <div class="link">{v.internet.link}</div>
+            </section>
+          {/if}
           <section class="panel roster">
             <div class="eyebrow"><Users /> Участники</div>
             <div class="number">{v.connected}</div>
@@ -240,6 +267,7 @@
                   </p>{/each}
               </div>
               {#if !v.rehearsal}
+                <Internet view={v} {send} />
                 <small>
                   {v.warning
                     ? "Проверьте статус сохранения."
@@ -269,15 +297,31 @@
         {#if player}<div class="number">{v.score}</div>
           Ваши баллы
         {:else}
-          <div class="panel ranking">
-            {#each v.roster ?? [] as p, i}
-              <div>
-                <span>{i + 1}</span><strong>{p.name}</strong><small>
-                  {p.right} из {v.total} верно
-                </small><b>{p.score}</b>
-              </div>
-            {/each}
-          </div>
+          {#if stage && v.roster?.length}
+            <div class="podium" aria-label="Призовые места">
+              {#each v.roster.slice(0, 3) as row, i}
+                <div class="place" style:--order={i}>
+                  <strong>{row.name}</strong><span>{row.score}</span><small>
+                    Верно {row.right} из {v.total}
+                  </small>
+                  <div>{i + 1}</div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+          {#if !stage || (v.roster?.length ?? 0) > 3}
+            <div class="panel ranking">
+              {#each v.roster?.slice(stage ? 3 : 0) ?? [] as p, i}
+                <div>
+                  <span>{i + (stage ? 4 : 1)}</span><strong>
+                    {p.name}
+                  </strong><small>
+                    {p.right} из {v.total} верно
+                  </small><b>{p.score}</b>
+                </div>
+              {/each}
+            </div>
+          {/if}
           {#if host}
             {#if v.rehearsal}<p class="note">
                 Репетиция завершена. Черновик сохранён.
@@ -299,84 +343,102 @@
         {/if}
       </section>
     {:else}
-      <section class="game">
-        <div class="row">
-          <div class="eyebrow">
-            {v.index + 1} / {v.total} · {v.clock.paused
-              ? "Пауза"
-              : phases[v.phase]}
+      {#key v.index + "-" + v.phase}
+        <section class="game">
+          <div class="row">
+            <div class="eyebrow">
+              {v.index + 1} / {v.total} · {v.clock.paused
+                ? "Пауза"
+                : phases[v.phase]}
+            </div>
+            <strong class="timer">
+              {seconds == null ? "∞" : seconds + " с"}
+            </strong>
           </div>
-          <strong class="timer">
-            {seconds == null ? "∞" : seconds + " с"}
-          </strong>
-        </div>
-        <h2><Formula text={v.text ?? ""} /></h2>
-        <div class="choices">
-          {#each v.options ?? [] as opt, i}
-            <button
-              class:chosen={v.ownAnswer === i}
-              class:right={v.correct === i}
-              class:wrong={v.ownAnswer === i &&
-                v.correct != null &&
-                i !== v.correct}
-              disabled={!player ||
-                v.phase !== "answering" ||
-                v.clock.paused ||
-                v.ownAnswer != null ||
-                !ui.online ||
-                ui.pending ||
-                seconds === 0}
-              onclick={() => send("answer", { choice: i })}
+          {#if progress !== null}<div
+              class="timebar"
+              class:urgent={seconds != null && seconds <= 3}
             >
-              <span class="letter">{String.fromCharCode(65 + i)}</span><span>
-                <Formula text={opt} />
-              </span>
-              {#if v.correct === i || v.ownAnswer === i}<Check />{/if}
-              {#if v.counts}<b>{v.counts[i]}</b>{/if}
-            </button>
-          {/each}
-        </div>
-        {#if player}
-          <h3 aria-live="polite">
-            {#if v.phase === "results"}{v.ownResult?.correct
-                ? "Верно! +" + v.ownResult.points
-                : v.ownResult
-                  ? "Неверно"
-                  : "Без ответа"} · Баллы {v.score}
-            {:else if v.ownAnswer != null}Ответ принят
-            {:else if ui.pending}Отправляем…
-            {:else if v.phase === "question"}Скоро появятся варианты{/if}
-          </h3>
-        {:else}
-          <div class="controls">
-            <strong>Ответили {v.answered} из {v.players}</strong>
-            {#if host && v.connected < v.players}<small>
-                На связи {v.connected} из {v.players}
-              </small>{/if}
-            {#if host}
+              <div style:transform={"scaleX(" + progress + ")"}></div>
+            </div>{/if}
+          <h2><Formula text={v.text ?? ""} /></h2>
+          <div class="choices">
+            {#each v.options ?? [] as opt, i}
               <button
-                disabled={!ui.online}
-                onclick={() => send(v?.clock.paused ? "resume" : "pause")}
+                style:--sequence={i}
+                class:chosen={v.ownAnswer === i}
+                class:right={v.correct === i}
+                class:wrong={v.ownAnswer === i &&
+                  v.correct != null &&
+                  i !== v.correct}
+                disabled={!player ||
+                  v.phase !== "answering" ||
+                  v.clock.paused ||
+                  v.ownAnswer != null ||
+                  !ui.online ||
+                  ui.pending ||
+                  seconds === 0}
+                onclick={() => send("answer", { choice: i })}
               >
-                {#if v.clock.paused}<Play /> Продолжить{:else}<Pause /> Пауза{/if}
+                <span class="letter">{String.fromCharCode(65 + i)}</span><span>
+                  <Formula text={opt} />
+                </span>
+                {#if v.correct === i || (v.ownAnswer === i && v.correct == null)}<Check
+                  />{:else if v.ownAnswer === i}<X />{/if}
+                {#if v.counts}
+                  <span
+                    class="countbar"
+                    aria-hidden="true"
+                    style:width={(100 * (v.counts[i] ?? 0)) /
+                      Math.max(1, v.players) +
+                      "%"}
+                  ></span>
+                  <b>{v.counts[i]}</b>
+                {/if}
               </button>
-              <button
-                class="primary"
-                disabled={v.clock.paused || !ui.online}
-                onclick={() => send("skip")}
-              >
-                {v.phase === "answering"
-                  ? "Завершить ответы"
-                  : v.phase === "question"
-                    ? "Показать варианты"
-                    : v.index + 1 === v.total
-                      ? "Итоги"
-                      : "Дальше"}<ArrowRight />
-              </button>
-            {/if}
+            {/each}
           </div>
-        {/if}
-      </section>
+          {#if player}
+            <h3 aria-live="polite">
+              {#if v.phase === "results"}{v.ownResult?.correct
+                  ? "Верно! +" + v.ownResult.points
+                  : v.ownResult
+                    ? "Неверно"
+                    : "Без ответа"} · Баллы {v.score}
+              {:else if v.ownAnswer != null}Ответ принят
+              {:else if ui.pending}Отправляем…
+              {:else if v.phase === "question"}Скоро появятся варианты{/if}
+            </h3>
+          {:else}
+            <div class="controls">
+              <strong>Ответили {v.answered} из {v.players}</strong>
+              {#if host && v.connected < v.players}<small>
+                  На связи {v.connected} из {v.players}
+                </small>{/if}
+              {#if host}
+                <button
+                  disabled={!ui.online}
+                  onclick={() => send(v?.clock.paused ? "resume" : "pause")}
+                >
+                  {#if v.clock.paused}<Play /> Продолжить{:else}<Pause /> Пауза{/if}
+                </button>
+                <button
+                  class="primary"
+                  disabled={v.clock.paused || !ui.online}
+                  onclick={() => send("skip")}
+                >
+                  {v.phase === "answering"
+                    ? "Завершить ответы"
+                    : v.phase === "question"
+                      ? "Показать варианты"
+                      : v.index + 1 === v.total
+                        ? "Итоги"
+                        : "Дальше"}<ArrowRight />
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </section>{/key}
     {/if}
   </main>
 </div>

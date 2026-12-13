@@ -12,6 +12,7 @@ import (
 )
 
 type archive struct {
+	quizKey  string
 	store    *workspace.Store
 	catalog  *workspace.Catalog
 	report   *workspace.Result
@@ -102,7 +103,8 @@ func (r *Room) idle(c Command) error {
 			return err
 		}
 	} else if r.store != nil {
-		if err := r.store.SaveQuiz(quiz); err != nil {
+		r.quizKey, err = r.store.SaveQuiz(quiz)
+		if err != nil {
 			slog.Error("save quiz", "error", err)
 			r.warning = "Викторина открыта, но не сохранена в библиотеке. Сохраните исходный файл."
 		} else {
@@ -137,7 +139,7 @@ func (r *Room) saveFinished() {
 		return
 	}
 	roster, _ := r.session.Report()
-	err := r.store.SaveResult(r.reportID, v.Title, workspace.Result{Roster: roster, Questions: r.session.Breakdown()})
+	err := r.store.SaveResult(r.reportID, v.Title, r.quizKey, workspace.Result{Roster: roster, Questions: r.session.Breakdown()})
 	if err != nil {
 		slog.Error("save results", "error", err)
 		r.warning = "Не удалось записать результаты. Проверьте свободное место и повторите сохранение перед закрытием комнаты."

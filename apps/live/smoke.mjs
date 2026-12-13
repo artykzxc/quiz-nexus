@@ -131,6 +131,23 @@ try {
   await host.getByLabel("Время ответа, с").fill("60");
   await click(host, "Провести");
   await wait(stage, "Математика");
+  await click(host, "Оформление");
+  for (const theme of ["Academic", "Festival", "Cosmic", "Cyber"]) {
+    await click(host, theme);
+    await stage
+      .locator('.shell[data-theme="' + theme.toLowerCase() + '"]')
+      .waitFor();
+    if (process.env.PREVIEW)
+      await stage.screenshot({
+        path: "../../bin/" + theme + ".png",
+        animations: "disabled",
+      });
+  }
+  await host.getByLabel("Анимация").uncheck();
+  await stage.locator(".shell.still").waitFor();
+  await click(host, "Готово");
+  await stage.getByTitle("Включить звук на этом экране").click();
+  await stage.getByTitle("Выключить звук").waitFor();
   const link = await stage.locator(".link").innerText();
   const a = await page(link, 360),
     b = await page(link, 390);
@@ -143,6 +160,10 @@ try {
     await wait(p, "Вы в игре");
   }
   await wait(host, "На связи 2 из 2");
+  await a.locator('.shell[data-theme="cyber"].still').waitFor();
+  await click(host, "Оформление");
+  await host.getByLabel("Анимация").check();
+  await click(host, "Готово");
   await b.goto("about:blank");
   await wait(host, "На связи 1 из 2");
   await b.goto(link);
@@ -164,6 +185,12 @@ try {
   await click(host, "Завершить ответы");
   await wait(a, "Верно! +1000 · Баллы 1000");
   await wait(b, "Неверно · Баллы 0");
+  await stage.locator(".countbar").first().waitFor();
+  if (process.env.PREVIEW)
+    await stage.screenshot({
+      path: "../../bin/arena.png",
+      animations: "disabled",
+    });
   await click(host, "Итоги");
   for (const p of [host, stage, a, b]) {
     await wait(p, "Игра завершена");
@@ -174,6 +201,12 @@ try {
     );
   }
   await wait(stage, "Алма");
+  await stage.locator(".podium").waitFor();
+  if (process.env.PREVIEW)
+    await stage.screenshot({
+      path: "../../bin/podium.png",
+      animations: "disabled",
+    });
   await wait(a, "1000");
   await wait(host, "Итоги сохранены в истории игр");
   await Promise.all([host, stage, a, b].map((p) => p.close()));
@@ -186,6 +219,30 @@ try {
   await wait(next, "Алма");
   await wait(next, "Верно 1 из 2");
   await click(next, "К списку игр");
+  await click(next, "Отчёт");
+  const insights = next.locator(".insights");
+  await insights.waitFor();
+  assert(await insights.locator("input").first().isChecked());
+  if (process.env.PREVIEW)
+    await next.screenshot({
+      path: "../../bin/insights.png",
+      fullPage: true,
+      animations: "disabled",
+    });
+  await insights.locator("select").selectOption("50");
+  assert(await insights.locator("button").isDisabled());
+  await insights.locator("input").first().check();
+  await click(next, /Создать повторение/);
+  assert.equal(
+    await next.getByLabel("Название викторины").inputValue(),
+    "Повторение · Математика",
+  );
+  await next.locator(".katex").first().waitFor();
+  await next.getByTitle("К черновикам").click();
+  await next
+    .locator("article")
+    .filter({ hasText: "Повторение · Математика" })
+    .waitFor();
   await click(next, "Библиотека");
   await next.getByRole("searchbox").fill("Математика");
   await click(next, "Редактировать");
@@ -199,9 +256,29 @@ try {
   await click(next, "Запустить");
   await wait(next, "Математика");
   assert.notEqual(await next.locator(".link").innerText(), link);
+  const returning = await page(await next.locator(".link").innerText(), 375);
+  await returning.locator("input").fill("Гость");
+  await click(returning, "Присоединиться");
+  await wait(next, "На связи 1 из 1");
+  await click(next, "Начать игру");
+  await returning.locator(".choices button").first().click();
+  await wait(next, "Ответили 1 из 1");
+  await click(next, "Завершить ответы");
+  await click(next, "Итоги");
+  await wait(next, "Итоги сохранены в истории игр");
+  await click(next, "Новая игра");
+  await click(next, /История/);
+  await next.getByRole("button", { name: "Отчёт" }).first().click();
+  await wait(next, "50% → 100%");
+  if (process.env.PREVIEW)
+    await next.screenshot({
+      path: "../../bin/comparison.png",
+      fullPage: true,
+      animations: "disabled",
+    });
   assert.deepEqual(errors, []);
   console.log(
-    "Studio / draft / rehearsal / two players / results / restart / bank / replay OK",
+    "Studio / draft / rehearsal / themes / two players / results / restart / repetition / bank / comparison OK",
   );
 } finally {
   await browser?.close();
