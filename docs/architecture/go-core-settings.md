@@ -1,0 +1,3 @@
+# Flexible game settings
+
+Defaults are starting values. Question overrides inherit missing fields. Zero preview/results time means immediate advancement in automatic mode. Answer time is 1–86400 seconds, preview/results 0–3600 seconds, points 0–100000. Optional player limit is 1–1000; infrastructure limits are separate. Manual mode waits in every phase; hybrid waits after results; unlimited answers wait for host advancement. Speed bonus is disabled in manual or unlimited mode. Self-paced play is deferred. Duration excludes any future transport grace period. These settings are not yet connected to a running session or UI.
