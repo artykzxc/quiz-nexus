@@ -140,4 +140,3 @@ GitHub: https://github.com/artykzxc
 UNLICENSED
 
 Copyright retained by the author.
-
