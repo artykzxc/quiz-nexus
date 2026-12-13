@@ -18,6 +18,7 @@ import (
 type Store struct{ db *sql.DB }
 
 type Entry struct {
+	Version int    `json:"version,omitempty"`
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	Time    int64  `json:"time"`
@@ -25,6 +26,7 @@ type Entry struct {
 	Players int    `json:"players"`
 }
 type Catalog struct {
+	Drafts  []Entry `json:"drafts"`
 	Quizzes []Entry `json:"quizzes"`
 	Games   []Entry `json:"games"`
 }
@@ -86,7 +88,12 @@ func initSchema(db *sql.DB) error {
 		if err != nil {
 			return err
 		}
+		fallthrough
 	case 1:
+		if _, err = tx.Exec(`CREATE TABLE drafts(id TEXT PRIMARY KEY,title TEXT NOT NULL,updated INTEGER NOT NULL,total INTEGER NOT NULL,body BLOB NOT NULL,version INTEGER NOT NULL); PRAGMA user_version=2;`); err != nil {
+			return err
+		}
+	case 2:
 	default:
 		return fmt.Errorf("unsupported workspace version %d", version)
 	}
@@ -96,13 +103,22 @@ func initSchema(db *sql.DB) error {
 func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) SaveQuiz(q engine.Quiz) error {
+	_, err := saveQuiz(s.db, q)
+	return err
+}
+
+type executor interface {
+	Exec(string, ...any) (sql.Result, error)
+}
+
+func saveQuiz(db executor, q engine.Quiz) (string, error) {
 	body, err := json.Marshal(q)
 	if err != nil {
-		return err
+		return "", err
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256(body))
-	_, err = s.db.Exec(`INSERT INTO quizzes VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated`, id, q.Title, time.Now().UnixMilli(), len(q.Questions), body)
-	return err
+	_, err = db.Exec(`INSERT INTO quizzes VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated`, id, q.Title, time.Now().UnixMilli(), len(q.Questions), body)
+	return id, err
 }
 
 func (s *Store) SaveResult(id, title string, result Result) error {
@@ -115,20 +131,22 @@ func (s *Store) SaveResult(id, title string, result Result) error {
 }
 
 func (s *Store) Catalog() (*Catalog, error) {
-	rows, err := s.db.Query(`SELECT 0,id,title,updated AS stamp,total,0 FROM quizzes
- UNION ALL SELECT 1,id,title,finished,total,players FROM games ORDER BY stamp DESC`)
+	rows, err := s.db.Query(`SELECT 0,id,title,updated AS stamp,total,0,0 FROM quizzes
+ UNION ALL SELECT 1,id,title,finished,total,players,0 FROM games UNION ALL SELECT 2,id,title,updated,total,0,version FROM drafts ORDER BY stamp DESC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	c := &Catalog{Quizzes: []Entry{}, Games: []Entry{}}
+	c := &Catalog{Drafts: []Entry{}, Quizzes: []Entry{}, Games: []Entry{}}
 	for rows.Next() {
 		var e Entry
-		var game bool
-		if err = rows.Scan(&game, &e.ID, &e.Title, &e.Time, &e.Total, &e.Players); err != nil {
+		var kind int
+		if err = rows.Scan(&kind, &e.ID, &e.Title, &e.Time, &e.Total, &e.Players, &e.Version); err != nil {
 			return nil, err
 		}
-		if game {
+		if kind == 2 {
+			c.Drafts = append(c.Drafts, e)
+		} else if kind == 1 {
 			c.Games = append(c.Games, e)
 		} else {
 			c.Quizzes = append(c.Quizzes, e)

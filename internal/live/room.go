@@ -37,6 +37,7 @@ type Command struct {
 
 type View struct {
 	engine.SessionView
+	Rehearsal      bool               `json:"rehearsal,omitempty"`
 	CanRetry       bool               `json:"canRetry,omitempty"`
 	ReportID       string             `json:"reportID,omitempty"`
 	Catalog        *workspace.Catalog `json:"catalog,omitempty"`
@@ -55,6 +56,7 @@ type View struct {
 }
 
 type Room struct {
+	virtual []string
 	archive
 	mu                     sync.Mutex
 	connections            map[string]int
@@ -94,6 +96,9 @@ func (r *Room) Run(ctx context.Context) {
 			if r.session != nil && r.session.Tick() {
 				r.advanceInstant()
 				r.signal()
+			}
+			if len(r.virtual) > 0 {
+				r.rehearse()
 			}
 			r.mu.Unlock()
 		}
@@ -150,7 +155,8 @@ func (r *Room) Snapshot(role Role, token string) (View, <-chan struct{}) {
 	v.Connected = len(r.connections)
 	v.SessionView = r.session.View(token)
 	if role != Player {
-		if v.Phase == "lobby" {
+		v.Rehearsal = len(r.virtual) > 0
+		if v.Phase == "lobby" && !v.Rehearsal {
 			v.Link = r.link
 			v.QR = r.qr
 		}
@@ -180,6 +186,9 @@ func (r *Room) Control(c Command) error {
 	var ok bool
 	switch c.Type {
 	case "address":
+		if len(r.virtual) > 0 {
+			break
+		}
 		for _, n := range r.networks {
 			addr := n.Address
 			if addr == c.Address && v.Phase == "lobby" {
@@ -191,6 +200,7 @@ func (r *Room) Control(c Command) error {
 			}
 		}
 	case "close":
+		r.virtual = nil
 		r.connections = nil
 		r.session = nil
 		r.saved = false
@@ -221,7 +231,7 @@ func (r *Room) Control(c Command) error {
 func (r *Room) Play(c Command, token string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.session == nil || c.Room != r.id {
+	if len(r.virtual) > 0 || r.session == nil || c.Room != r.id {
 		return "", fmt.Errorf("Комната закрыта. Отсканируйте новый QR-код")
 	}
 	switch c.Type {

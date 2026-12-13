@@ -17,7 +17,7 @@ func (r *Room) UpdateNetworks(networks []Network) {
 		return
 	}
 	r.networks = slices.Clone(networks)
-	if r.session != nil && r.session.View("").Phase == "lobby" {
+	if len(r.virtual) == 0 && r.session != nil && r.session.View("").Phase == "lobby" {
 		best := networks[0].Address
 		for _, n := range networks {
 			if n.Address == r.selected && (r.manual || len(r.connections) > 0) {

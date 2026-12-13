@@ -47,7 +47,7 @@ func (r *Room) refreshCatalog() {
 
 func (r *Room) idle(c Command) error {
 	var quiz engine.Quiz
-	if c.Type == "open" {
+	if c.Type == "open" || c.Type == "rehearse" {
 		if len(c.Quiz) > 2<<20 {
 			return errors.New("Размер файла превышает 2 МБ")
 		}
@@ -96,7 +96,12 @@ func (r *Room) idle(c Command) error {
 	if err != nil {
 		return err
 	}
-	if r.store != nil {
+	if c.Type == "rehearse" {
+		r.virtual, err = cast(game, quiz.Settings.MaxPlayers)
+		if err != nil {
+			return err
+		}
+	} else if r.store != nil {
 		if err := r.store.SaveQuiz(quiz); err != nil {
 			slog.Error("save quiz", "error", err)
 			r.warning = "Викторина открыта, но не сохранена в библиотеке. Сохраните исходный файл."
@@ -112,13 +117,19 @@ func (r *Room) idle(c Command) error {
 	r.id = rand.Text()
 	r.manual = false
 	r.networkChanged = false
-	r.invite(r.networks[0].Address)
+	if len(r.virtual) == 0 {
+		r.invite(r.networks[0].Address)
+	} else {
+		for _, t := range r.virtual {
+			r.connections[t] = 1
+		}
+	}
 	r.signal()
 	return nil
 }
 
 func (r *Room) saveFinished() {
-	if r.store == nil || r.saved {
+	if len(r.virtual) > 0 || r.store == nil || r.saved {
 		return
 	}
 	v := r.session.View("")
@@ -134,4 +145,35 @@ func (r *Room) saveFinished() {
 	}
 	r.saved = true
 	r.warning = ""
+}
+
+// Studio is exposed only through the native bridge or authenticated local host.
+// Documents are returned to the caller and never included in game broadcasts.
+func (r *Room) Studio(payload string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.session != nil || r.store == nil {
+		return "", errors.New("Редактор сейчас недоступен")
+	}
+	var c workspace.Edit
+	if err := json.Unmarshal([]byte(payload), &c); err != nil {
+		return "", err
+	}
+	if c.Action == "rehearse" {
+		var doc struct{ Quiz json.RawMessage }
+		if err := json.Unmarshal(c.Body, &doc); err != nil {
+			return "", err
+		}
+		return "{}", r.idle(Command{Type: "rehearse", Quiz: doc.Quiz})
+	}
+	doc, err := r.store.Edit(c)
+	if err != nil {
+		return "", err
+	}
+	if c.Action == "publish" || c.Action == "discard" {
+		r.refreshCatalog()
+		r.signal()
+	}
+	data, err := json.Marshal(doc)
+	return string(data), err
 }

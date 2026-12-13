@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"time"
@@ -35,6 +36,25 @@ func Client(ctx context.Context, room *live.Room, admin bool, key string) http.H
 		mux.Handle("GET /ws/stage", socket(ctx, room, live.Stage, ""))
 		if key != "" {
 			mux.HandleFunc("GET /host", page)
+			mux.HandleFunc("POST /studio", func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("Authorization") != "Bearer "+key {
+					http.Error(w, "forbidden", 403)
+					return
+				}
+				data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 3<<20))
+				if err != nil {
+					http.Error(w, "Слишком большой документ", 413)
+					return
+				}
+				result, err := room.Studio(string(data))
+				if err != nil {
+					http.Error(w, err.Error(), 400)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Cache-Control", "no-store")
+				io.WriteString(w, result)
+			})
 			mux.Handle("GET /ws/host", socket(ctx, room, live.Host, key))
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

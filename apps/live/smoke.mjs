@@ -37,7 +37,10 @@ try {
   async function page(url, width = 1200) {
     const p = await browser.newPage({ viewport: { width, height: 820 } });
     p.setDefaultTimeout(6000);
-    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("pageerror", (e) => {
+      console.log(e.message);
+      errors.push(e.message);
+    });
     await p.goto(url);
     return p;
   }
@@ -54,22 +57,80 @@ try {
     .locator("main")
     .getByText("Закрыть комнату", { exact: true })
     .click();
-  const quiz = {
-    title: "Тест",
-    settings: {
-      question_time: 0,
-      answer_time: 60,
-      progress_mode: "hybrid",
-      speed_bonus: false,
-    },
-    questions: [{ question: "2 + 2", options: ["4", "5"], correct: 0 }],
+  await wait(host, "Открыть JSON");
+  const shot = async (file) => {
+    if (process.env.PREVIEW)
+      await host.screenshot({
+        path: "../../bin/" + file + ".png",
+        fullPage: true,
+        animations: "disabled",
+      });
   };
+  await shot("creative");
   await host.locator("input[type=file]").setInputFiles({
-    name: "test.json",
+    name: "demo.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(quiz)),
+    buffer: Buffer.from(
+      JSON.stringify({
+        title: "Импорт",
+        questions: [{ question: "Q", options: ["a", "b"], correct: 0 }],
+      }),
+    ),
   });
-  await wait(stage, "Тест");
+  await wait(stage, "Импорт");
+  await click(host, "Закрыть комнату");
+  await host
+    .locator("main")
+    .getByText("Закрыть комнату", { exact: true })
+    .click();
+  await wait(host, "Открыть JSON");
+
+  await click(host, "Создать викторину");
+  await host.getByLabel("Название викторины").fill("Математика");
+  await click(host, "Быстрый ввод");
+  await host.locator("textarea").fill("Чему равно $2^2$?\n+ 4\n- 5");
+  await wait(host, "Черновик сохранён");
+  await host.reload();
+  await host
+    .locator("aside")
+    .getByText(/Черновики/)
+    .click();
+  await click(host, "Продолжить");
+  await click(host, /Добавить вопросы/);
+  await host.locator(".katex").first().waitFor();
+  await host.getByTitle("Дублировать").click();
+  await click(host, "Отменить");
+  await click(host, "Повторить");
+  await click(host, "Удалить вопрос");
+  await wait(host, "Черновик сохранён");
+  await shot("editor");
+  await click(host, "Просмотр");
+  await host.locator(".display .katex").first().waitFor();
+  await shot("phone");
+  await host.locator(".variants button").first().click();
+  await wait(host, "Попробовать ещё");
+  await click(host, "Проектор");
+  await shot("projector");
+  await click(host, "Правила");
+  await host.getByLabel("Чтение вопроса").fill("0");
+  await host.getByLabel("Бонус за скорость").uncheck();
+  await host.getByLabel("Время ответа, с").fill("2");
+  await click(host, "Просмотр");
+  await click(host, "Репетиция");
+  await wait(host, "Виртуальная аудитория");
+  await click(host, "Начать игру");
+  await wait(host, "Ответили 6 из 6");
+  await click(host, "Итоги");
+  await click(host, "К обзору");
+  await host
+    .locator("aside")
+    .getByText(/Черновики/)
+    .click();
+  await click(host, "Продолжить");
+  await click(host, "Правила");
+  await host.getByLabel("Время ответа, с").fill("60");
+  await click(host, "Провести");
+  await wait(stage, "Математика");
   const link = await stage.locator(".link").innerText();
   const a = await page(link, 360),
     b = await page(link, 390);
@@ -89,6 +150,8 @@ try {
   await wait(host, "На связи 2 из 2");
   await click(host, "Начать игру");
   await click(host, "Пауза");
+  await a.locator(".katex").first().waitFor();
+  await stage.locator(".katex").first().waitFor();
   await a.getByText(/Пауза/).waitFor();
   assert(await a.locator(".choices button").first().isDisabled());
   await click(host, "Продолжить");
@@ -123,14 +186,22 @@ try {
   await wait(next, "Алма");
   await wait(next, "Верно 1 из 2");
   await click(next, "К списку игр");
-  await click(next, /Викторины/);
-  await next.getByRole("searchbox").fill("Тест");
+  await click(next, "Библиотека");
+  await next.getByRole("searchbox").fill("Математика");
+  await click(next, "Редактировать");
+  await next.getByLabel("Название викторины").fill("Материал 2");
+  await click(next, "Банк");
+  await next.getByLabel("Источник").selectOption({ index: 1 });
+  await next.locator(".pick").first().click();
+  await click(next, "В библиотеку");
+  await wait(next, "Материал 2");
+  await next.getByRole("searchbox").fill("Математика");
   await click(next, "Запустить");
-  await wait(next, "Тест");
+  await wait(next, "Математика");
   assert.notEqual(await next.locator(".link").innerText(), link);
   assert.deepEqual(errors, []);
   console.log(
-    "Host / Stage / two players / reload / results / restart / history / replay OK",
+    "Studio / draft / rehearsal / two players / results / restart / bank / replay OK",
   );
 } finally {
   await browser?.close();

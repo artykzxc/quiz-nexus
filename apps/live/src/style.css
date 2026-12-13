@@ -108,12 +108,6 @@ main {
   margin: clamp(26px, 6vh, 80px) auto 0;
   max-width: 1000px;
 }
-.hero {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  align-items: center;
-  padding: 3% 0 7%;
-}
 .orbit {
   width: 100%;
   filter: drop-shadow(0 24px 54px #684ad33a);
@@ -145,22 +139,6 @@ p {
   font-size: clamp(16px, 1.6vw, 19px);
   line-height: 1.55;
 }
-.intro button {
-  margin-top: 32px;
-}
-.demo {
-  width: 100%;
-  text-align: left;
-  background: linear-gradient(100deg, #292442, #1b1a2b);
-  padding: 22px 26px;
-  border-radius: 22px;
-  gap: 18px;
-  font-size: 20px;
-}
-.demo > svg {
-  margin-left: auto;
-}
-.badge,
 .letter {
   display: grid;
   place-items: center;
@@ -170,10 +148,6 @@ p {
   width: 56px;
   height: 56px;
   flex: none;
-}
-.badge svg {
-  width: 32px;
-  height: 32px;
 }
 small {
   display: block;
@@ -417,17 +391,12 @@ h3 {
     margin-right: 0;
     max-width: 42%;
   }
-  .hero,
   .split,
   .choices {
     grid-template-columns: 1fr;
   }
   .orbit {
     display: none;
-  }
-  .demo {
-    padding: 15px;
-    font-size: 16px;
   }
   .timer {
     font-size: 23px;
@@ -471,4 +440,31 @@ h3 {
 }
 .roster small {
   margin-bottom: 14px;
+}
+.shell.desk {
+  width: 100%;
+  padding: 0;
+}
+.desk > header {
+  display: none;
+}
+.desk > main {
+  margin: 0;
+  max-width: none;
+}
+:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game,
+  .ranking {
+    animation: reveal 0.24s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.35;
+      transform: translateY(7px);
+    }
+  }
 }

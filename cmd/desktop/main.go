@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"sync/atomic"
 	"time"
 
 	"github.com/artykzxc/quiz-nexus/internal/app"
@@ -14,11 +15,13 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type Host struct {
-	server *app.App
-	ctx    context.Context
+	editing atomic.Bool
+	server  *app.App
+	ctx     context.Context
 }
 
 func (h *Host) Stage() error { return browser.OpenURL(h.server.StageURL) }
@@ -62,14 +65,28 @@ func main() {
 		log.Fatal(err)
 	}
 	defer server.Close()
+	host := &Host{server: server, ctx: ctx}
 	err = wails.Run(&options.App{
 		Title: "Quiz Nexus", Width: 1180, Height: 820, MinWidth: 780, MinHeight: 600,
 		BackgroundColour: options.NewRGB(15, 16, 26),
 		AssetServer:      &assetserver.Options{Assets: ui.Assets()},
-		Bind:             []interface{}{&Host{server, ctx}},
-		OnShutdown:       func(context.Context) { cancel() },
+		Bind:             []interface{}{host},
+		OnBeforeClose: func(ctx context.Context) bool {
+			if !host.editing.Load() {
+				return false
+			}
+			runtime.EventsEmit(ctx, "studio:close")
+			return true
+		},
+		OnShutdown: func(context.Context) { cancel() },
 	})
 	if err != nil {
 		log.Print(err)
 	}
 }
+
+func (h *Host) Studio(payload string) (string, error) {
+	return h.server.Room.Studio(payload)
+}
+
+func (h *Host) Editing(active bool) { h.editing.Store(active) }

@@ -89,3 +89,30 @@ func TestBrowserHostAuth(t *testing.T) {
 		t.Fatal("expected immediate disconnect")
 	}
 }
+
+func TestStudioOnlyAvailableToLocalHost(t *testing.T) {
+	for _, tc := range []struct {
+		admin              bool
+		key, authorization string
+		expected           int
+	}{
+		{false, "", "", 404}, {true, "", "", 404}, {true, "private", "", 403}, {true, "private", "Bearer private", 400},
+	} {
+		srv := httptest.NewServer(Client(t.Context(), live.New(nil), tc.admin, tc.key))
+		defer srv.Close()
+		req, err := http.NewRequest("POST", srv.URL+"/studio", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", srv.URL)
+		req.Header.Set("Authorization", tc.authorization)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tc.expected {
+			t.Fatal(tc, resp.StatusCode)
+		}
+	}
+}

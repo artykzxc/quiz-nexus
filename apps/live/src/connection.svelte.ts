@@ -1,6 +1,8 @@
+import type { Edit } from "./studio";
 import { onMount } from "svelte";
 
 export type Entry = {
+  version?: number;
   id: string;
   title: string;
   time: number;
@@ -9,7 +11,8 @@ export type Entry = {
 };
 type Standing = { name: string; score: number; right: number };
 export type View = {
-  catalog?: { quizzes: Entry[]; games: Entry[] };
+  rehearsal?: boolean;
+  catalog?: { quizzes: Entry[]; games: Entry[]; drafts: Entry[] };
   reportID?: string;
   report?: {
     roster: Standing[];
@@ -50,6 +53,8 @@ export type View = {
   qr?: string;
 };
 type Bridge = {
+  Editing: (active: boolean) => Promise<void>;
+  Studio: (s: string) => Promise<string>;
   Control: (s: string) => Promise<void>;
   Watch: (n: number) => Promise<string>;
   Stage: () => Promise<void>;
@@ -241,4 +246,46 @@ export function connect() {
     } else if (ui.view?.link) window.open(ui.view.link, "_blank", "noopener");
   }
   return { ui, send, project, preview };
+}
+
+export const edit: Edit = async (action, id = "", version = 0, body) => {
+  if (!host) throw new Error("Только для ведущего");
+  const payload = JSON.stringify({ action, id, version, body });
+  if (desktop) return JSON.parse(await bridge()!.Studio(payload));
+  const res = await fetch("/studio", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + location.hash.slice(1),
+    },
+    body: payload,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+};
+
+// Let the editor finish the last debounced SQLite write before closing Wails.
+export function protectClose(flush: () => Promise<boolean>) {
+  if (!desktop) return;
+  const native = bridge()!;
+  const runtime = (
+    window as Window & {
+      runtime?: {
+        EventsOn: (name: string, callback: () => void) => () => void;
+        Quit: () => void;
+      };
+    }
+  ).runtime;
+  if (!runtime) return;
+  const unsubscribe = runtime.EventsOn("studio:close", async () => {
+    if (await flush()) {
+      await native.Editing(false);
+      runtime.Quit();
+    }
+  });
+  void native.Editing(true);
+  return () => {
+    unsubscribe();
+    void native.Editing(false);
+  };
 }

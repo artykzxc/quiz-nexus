@@ -1,23 +1,21 @@
 <script lang="ts">
-  import {
-    BookOpen,
-    History,
-    Play,
-    Trash2,
-    ArrowLeft,
-    ChartColumn,
-  } from "@lucide/svelte";
+  import { Pencil, Play, Trash2, ArrowLeft, ChartColumn } from "@lucide/svelte";
+  import Formula from "./Formula.svelte";
   import type { View, Entry } from "./connection.svelte";
   let {
     view,
+    games,
+    copy,
     send,
     online,
   }: {
     view: View;
+    games: boolean;
+    copy: (id: string) => void;
     send: (type: string, extra?: Record<string, unknown>) => Promise<void>;
     online: boolean;
   } = $props();
-  let games = $state(false);
+
   let removing = $state<Entry>();
   let filter = $state("");
   let entries = $derived(
@@ -35,11 +33,6 @@
     dateStyle: "medium",
     timeStyle: "short",
   });
-  function tab(history: boolean) {
-    games = history;
-    filter = "";
-    removing = undefined;
-  }
 </script>
 
 {#if view.report && current}
@@ -61,12 +54,12 @@
   {#each view.report.questions as q, i}
     <details class="panel">
       <summary>
-        {i + 1}. {q.text}
+        {i + 1}. <Formula text={q.text} />
         <b>Верно {q.counts[q.correct]} из {current.players}</b>
       </summary>
       {#each q.options as opt, j}
         <div class="answer" class:correct={j === q.correct}>
-          <span>{opt}{j === q.correct ? " ✓" : ""}</span>
+          <span><Formula text={opt} />{j === q.correct ? " ✓" : ""}</span>
           <meter
             min="0"
             max={current.players}
@@ -80,14 +73,6 @@
     </details>
   {/each}
 {:else}
-  <div class="row tabs">
-    <button aria-pressed={!games} onclick={() => tab(false)}>
-      <BookOpen /> Викторины · {view.catalog?.quizzes.length ?? 0}
-    </button>
-    <button aria-pressed={games} onclick={() => tab(true)}>
-      <History /> История · {view.catalog?.games.length ?? 0}
-    </button>
-  </div>
   <h2>{games ? "История игр" : "Мои викторины"}</h2>
   <p>
     {games
@@ -124,6 +109,12 @@
           Удалить
         </button>
       {:else}
+        {#if !games}<button
+            title="Создать копию в Studio"
+            onclick={() => copy(e.id)}
+          >
+            <Pencil />Редактировать
+          </button>{/if}
         <button
           disabled={!online}
           onclick={() => send(games ? "inspect" : "replay", { id: e.id })}
@@ -152,14 +143,6 @@
 {/if}
 
 <style>
-  .tabs {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-  [aria-pressed="true"] {
-    color: var(--purple);
-    border-color: var(--purple);
-  }
   article,
   .answer {
     display: flex;
