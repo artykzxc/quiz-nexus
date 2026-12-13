@@ -1,0 +1,2 @@
+import { useEffect,useState } from 'react';
+export function useHealth(){const [health,setHealth]=useState('Проверка…');useEffect(()=>{let active=true;const check=async()=>{try{const response=await fetch('/api/health',{signal:AbortSignal.timeout(3000)});const data=await response.json();if(active)setHealth(response.ok&&data.status==='ok'?'Сервер онлайн':'Сервер недоступен')}catch{if(active)setHealth('Сервер недоступен')}};void check();const timer=setInterval(check,5000);return()=>{active=false;clearInterval(timer)}},[]);return health;}

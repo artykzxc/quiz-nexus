@@ -1,0 +1,3 @@
+ :root {color-scheme:dark;--bg:#0b0b12;--surface:#14141f;--raised:#1c1b29;--line:#303044;--text:#f5f3ff;--muted:#b0aec4;--accent:#b5a0ff;--primary:#6543bd;--glow:#35245d;--success:#6ee7b7;--warning:#fbbf77}
+:root[data-theme=ocean]{--bg:#07131c;--surface:#10232e;--raised:#16313f;--line:#2b4859;--text:#ecfeff;--muted:#b1cbd5;--accent:#7dd3fc;--primary:#08678a;--glow:#12455b}
+:root[data-theme=amoled]{--bg:#000;--surface:#0e0e0e;--raised:#191919;--line:#353535;--text:#fafafa;--muted:#b6b6b6;--accent:#e4e4e7;--primary:#45454d;--glow:#292929}
