@@ -1,6 +1,32 @@
 import { onMount } from "svelte";
 
+export type Entry = {
+  id: string;
+  title: string;
+  time: number;
+  players: number;
+  total: number;
+};
+type Standing = { name: string; score: number; right: number };
 export type View = {
+  catalog?: { quizzes: Entry[]; games: Entry[] };
+  reportID?: string;
+  report?: {
+    roster: Standing[];
+    questions: {
+      text: string;
+      options: string[];
+      correct: number;
+      counts: number[];
+      skipped: number;
+    }[];
+  };
+  warning?: string;
+  saved?: boolean;
+  canRetry?: boolean;
+  networkChanged?: boolean;
+  networks?: { address: string; kind: string; label: string }[];
+
   room: string;
   revision: number;
   title: string;
@@ -19,10 +45,9 @@ export type View = {
   ownResult?: { correct: boolean; points: number };
   counts?: number[];
   clock: { paused: boolean; remainingMs: number | null };
-  roster?: { name: string; score: number; right: number }[];
+  roster?: Standing[];
   link?: string;
   qr?: string;
-  addresses?: string[];
 };
 type Bridge = {
   Control: (s: string) => Promise<void>;
@@ -147,15 +172,20 @@ export function connect() {
   }
   onMount(() => {
     function reconnect() {
-      if (
-        !desktop &&
-        socket &&
-        socket.readyState === WebSocket.OPEN &&
-        document.visibilityState === "visible"
-      )
+      if (desktop || stopped || document.visibilityState !== "visible") return;
+      if (socket?.readyState === WebSocket.OPEN && (!player || !token)) return;
+      if (socket) {
+        socket.onclose = socket.onmessage = socket.onopen = null;
         socket.close();
+      }
+      clearTimeout(timeout);
+      ui.online = false;
+      ui.pending = false;
+      retry = 500;
+      open();
     }
     window.addEventListener("online", reconnect);
+    document.addEventListener("visibilitychange", reconnect);
     if (desktop) void watch();
     else open();
     const clock = window.setInterval(() => {
@@ -164,6 +194,7 @@ export function connect() {
     return () => {
       stopped = true;
       window.removeEventListener("online", reconnect);
+      document.removeEventListener("visibilitychange", reconnect);
       clearInterval(clock);
       clearTimeout(timeout);
       socket?.close();

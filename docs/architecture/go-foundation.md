@@ -21,3 +21,14 @@ Both gateways serve /api/health and verify same-origin WebSocket upgrades.
 
 This is a trusted-LAN prototype. HTTP and WS traffic is plaintext. No
 tunnel, durable sessions, internet exposure or public deployment is intended.
+
+Network discovery ranks active private IPv4 interfaces by probable type.
+The explicit selection changes the invite URL only. During lobby the host
+and projector receive a new QR when the chosen address disappears. No network
+scan or external connectivity probe runs. A different origin has a separate
+browser session store, so an invitation change is not seamless migration.
+
+A possible future internet experiment would serve the same room over a
+separate opt-in HTTPS/WSS player endpoint. It needs explicit origin handling,
+abuse controls and real mobile testing before exposing a classroom session.
+The current host and stage must stay local.

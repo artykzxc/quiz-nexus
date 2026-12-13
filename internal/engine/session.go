@@ -279,3 +279,33 @@ func (s *Session) Report() ([]Standing, []int) {
 	})
 	return rows, counts
 }
+
+// Breakdown preserves the actual displayed order of shuffled options.
+type Breakdown struct {
+	Text    string   `json:"text"`
+	Options []string `json:"options"`
+	Correct int      `json:"correct"`
+	Counts  []int    `json:"counts"`
+	Skipped int      `json:"skipped"`
+}
+
+func (s *Session) Breakdown() []Breakdown {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.phase != "finished" {
+		return nil
+	}
+	rows := make([]Breakdown, len(s.questions))
+	for i, q := range s.questions {
+		b := Breakdown{q.Text, append([]string(nil), q.Options...), q.Correct, make([]int, len(q.Options)), 0}
+		for _, p := range s.players {
+			if a, ok := p.answers[i]; ok {
+				b.Counts[a.Choice]++
+			} else {
+				b.Skipped++
+			}
+		}
+		rows[i] = b
+	}
+	return rows
+}

@@ -3,14 +3,33 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
-const server = spawn("../../bin/server", [], {
-  stdio: ["ignore", "pipe", "inherit"],
-});
-let browser;
-try {
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const home = mkdtempSync(join(tmpdir(), "quiz-live-"));
+function start() {
+  return spawn("../../bin/server", [], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, QUIZ_NEXUS_HOME: home },
+  });
+}
+let server = start();
+async function stop() {
+  if (server.exitCode == null && !server.signalCode) {
+    const done = once(server, "exit");
+    server.kill();
+    await done;
+  }
+}
+async function hostURL() {
   const [line] = await once(server.stdout, "data");
   const url = line.toString().match(/http:\/\/127\.0\.0\.1:\d+\/host#\w+/)?.[0];
   assert(url, "Missing host URL");
+  return url;
+}
+let browser;
+try {
+  const url = await hostURL();
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
@@ -93,9 +112,28 @@ try {
   }
   await wait(stage, "Алма");
   await wait(a, "1000");
+  await wait(host, "Итоги сохранены в истории игр");
+  await Promise.all([host, stage, a, b].map((p) => p.close()));
+  await stop();
+  server = start();
+  const next = await page(await hostURL());
+  await click(next, "Библиотека");
+  await click(next, /История/);
+  await click(next, "Отчёт");
+  await wait(next, "Алма");
+  await wait(next, "Верно 1 из 2");
+  await click(next, "К списку игр");
+  await click(next, /Викторины/);
+  await next.getByRole("searchbox").fill("Тест");
+  await click(next, "Запустить");
+  await wait(next, "Тест");
+  assert.notEqual(await next.locator(".link").innerText(), link);
   assert.deepEqual(errors, []);
-  console.log("Host / Stage / two players / reload / results OK");
+  console.log(
+    "Host / Stage / two players / reload / results / restart / history / replay OK",
+  );
 } finally {
   await browser?.close();
-  server.kill();
+  await stop();
+  rmSync(home, { recursive: true });
 }

@@ -455,3 +455,20 @@ h3 {
     transform: none;
   }
 }
+.help,
+.note {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.help summary {
+  cursor: pointer;
+  color: var(--purple);
+}
+.note {
+  color: var(--mint);
+}
+.roster small {
+  margin-bottom: 14px;
+}

@@ -8,43 +8,22 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"sort"
+	"os"
 	"time"
 
 	"github.com/artykzxc/quiz-nexus/internal/config"
 	"github.com/artykzxc/quiz-nexus/internal/live"
 	"github.com/artykzxc/quiz-nexus/internal/transport"
+	"github.com/artykzxc/quiz-nexus/internal/workspace"
 )
 
 type App struct {
+	store             *workspace.Store
 	Room              *live.Room
 	StageURL, HostURL string
 	servers           []*http.Server
 	cancel            context.CancelFunc
 	Done              chan error
-}
-
-func addresses(addr net.Addr) []string {
-	host, port, _ := net.SplitHostPort(addr.String())
-	var urls []string
-	if net.ParseIP(host).IsUnspecified() {
-		networks, _ := net.Interfaces()
-		for _, n := range networks {
-			if n.Flags&net.FlagUp == 0 || n.Flags&net.FlagLoopback != 0 {
-				continue
-			}
-			addrs, _ := n.Addrs()
-			for _, a := range addrs {
-				ip, _, err := net.ParseCIDR(a.String())
-				if err == nil && ip.To4() != nil && ip.IsPrivate() {
-					urls = append(urls, "http://"+net.JoinHostPort(ip.String(), port))
-				}
-			}
-		}
-		sort.Strings(urls)
-		host = "127.0.0.1"
-	}
-	return append(urls, "http://"+net.JoinHostPort(host, port))
 }
 
 func Start(parent context.Context, cfg config.Config, browserHost bool) (*App, error) {
@@ -63,7 +42,16 @@ func Start(parent context.Context, cfg config.Config, browserHost bool) (*App, e
 	}
 	ctx, cancel := context.WithCancel(parent)
 	base := "http://" + admin.Addr().String()
-	a := &App{Room: live.New(addresses(player.Addr())), StageURL: base + "/stage", cancel: cancel, Done: make(chan error, 2)}
+	a := &App{Room: live.New(nil), StageURL: base + "/stage", cancel: cancel, Done: make(chan error, 2)}
+	_, port, _ := net.SplitHostPort(player.Addr().String())
+	a.Room.UpdateNetworks([]live.Network{{Address: "http://127.0.0.1:" + port, Label: "Этот компьютер", Kind: "local"}})
+	a.Room.UpdateNetworks(discover(player.Addr()))
+	go monitor(ctx, a.Room, player.Addr())
+	a.store, err = workspace.Open(os.Getenv("QUIZ_NEXUS_HOME"))
+	if err != nil {
+		slog.Error("open workspace", "error", err)
+	}
+	a.Room.Attach(a.store)
 	key := ""
 	if browserHost {
 		key = rand.Text()
@@ -84,6 +72,9 @@ func Start(parent context.Context, cfg config.Config, browserHost bool) (*App, e
 
 func (a *App) Close() {
 	a.cancel()
+	if a.store != nil {
+		defer a.store.Close()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	for _, srv := range a.servers {

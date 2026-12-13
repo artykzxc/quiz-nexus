@@ -56,7 +56,7 @@ func TestSnapshotsAndRoomRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := r.Snapshot(Player, token)
-	if v.Name != "Ada" || v.OwnAnswer == nil || v.Score != nil || v.Correct != nil || v.Link != "" || v.Roster != nil || v.Addresses != nil {
+	if v.Name != "Ada" || v.OwnAnswer == nil || v.Score != nil || v.Correct != nil || v.Link != "" || v.Roster != nil || v.Networks != nil {
 		t.Fatalf("player view: %+v", v)
 	}
 	if _, err = r.Play(answer, token); err == nil {

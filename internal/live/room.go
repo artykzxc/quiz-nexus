@@ -3,7 +3,6 @@ package live
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/artykzxc/quiz-nexus/internal/engine"
+	"github.com/artykzxc/quiz-nexus/internal/workspace"
 	"github.com/skip2/go-qrcode"
 )
 
@@ -23,6 +23,7 @@ const (
 )
 
 type Command struct {
+	ID      string          `json:"id"`
 	Type    string          `json:"type"`
 	Room    string          `json:"room"`
 	Phase   string          `json:"phase"`
@@ -36,29 +37,43 @@ type Command struct {
 
 type View struct {
 	engine.SessionView
-	Connected int               `json:"connected"`
-	Revision  int               `json:"revision"`
-	Room      string            `json:"room"`
-	Addresses []string          `json:"addresses,omitempty"`
-	Link      string            `json:"link,omitempty"`
-	QR        string            `json:"qr,omitempty"`
-	Roster    []engine.Standing `json:"roster,omitempty"`
-	Counts    []int             `json:"counts,omitempty"`
+	CanRetry       bool               `json:"canRetry,omitempty"`
+	ReportID       string             `json:"reportID,omitempty"`
+	Catalog        *workspace.Catalog `json:"catalog,omitempty"`
+	Report         *workspace.Result  `json:"report,omitempty"`
+	Warning        string             `json:"warning,omitempty"`
+	Saved          bool               `json:"saved,omitempty"`
+	Connected      int                `json:"connected"`
+	Revision       int                `json:"revision"`
+	Room           string             `json:"room"`
+	Networks       []Network          `json:"networks,omitempty"`
+	NetworkChanged bool               `json:"networkChanged,omitempty"`
+	Link           string             `json:"link,omitempty"`
+	QR             string             `json:"qr,omitempty"`
+	Roster         []engine.Standing  `json:"roster,omitempty"`
+	Counts         []int              `json:"counts,omitempty"`
 }
 
 type Room struct {
-	mu          sync.Mutex
-	connections map[string]int
-	revision    int
-	changed     chan struct{}
-	session     *engine.Session
-	id          string
-	addresses   []string
-	link, qr    string
+	archive
+	mu                     sync.Mutex
+	connections            map[string]int
+	revision               int
+	changed                chan struct{}
+	session                *engine.Session
+	id                     string
+	networks               []Network
+	selected               string
+	manual, networkChanged bool
+	link, qr               string
 }
 
 func New(addresses []string) *Room {
-	return &Room{changed: make(chan struct{}), addresses: addresses}
+	r := &Room{changed: make(chan struct{})}
+	for _, addr := range addresses {
+		r.networks = append(r.networks, Network{Address: addr, Label: addr, Kind: "lan"})
+	}
+	return r
 }
 
 func (r *Room) signal() {
@@ -89,9 +104,11 @@ func (r *Room) Run(ctx context.Context) {
 func (r *Room) advanceInstant() {
 	for r.session.Tick() {
 	}
+	r.saveFinished()
 }
 
 func (r *Room) invite(addr string) {
+	r.selected = addr
 	r.link = addr + "/?room=" + r.id
 	png, err := qrcode.Encode(r.link, qrcode.Medium, 384)
 	if err != nil {
@@ -108,7 +125,18 @@ func (r *Room) Snapshot(role Role, token string) (View, <-chan struct{}) {
 	v := View{Revision: r.revision}
 	v.Phase = "empty"
 	if role == Host {
-		v.Addresses = r.addresses
+		v.Networks = r.networks
+		v.NetworkChanged = r.networkChanged
+		v.Warning = r.warning
+		v.Saved = r.saved
+		v.CanRetry = r.store != nil && !r.saved
+		if r.session == nil {
+			v.Catalog = r.catalog
+			v.Report = r.report
+			if r.report != nil {
+				v.ReportID = r.reportID
+			}
+		}
 	}
 	if r.session == nil {
 		return v, r.changed
@@ -142,27 +170,8 @@ func (r *Room) Control(c Command) error {
 	if c.Room != r.id {
 		return fmt.Errorf("Комната уже изменилась")
 	}
-	if c.Type == "open" && r.session == nil {
-		var quiz engine.Quiz
-		if len(c.Quiz) > 2<<20 {
-			return fmt.Errorf("Размер файла превышает 2 МБ")
-		}
-		if err := json.Unmarshal(c.Quiz, &quiz); err != nil {
-			return fmt.Errorf("Проверьте файл викторины (%v)", err)
-		}
-		game, err := engine.NewSession(quiz, nil, nil)
-		if err != nil {
-			return err
-		}
-		r.connections = make(map[string]int)
-		r.session = game
-		r.id = rand.Text()
-		r.invite(r.addresses[0])
-		r.signal()
-		return nil
-	}
 	if r.session == nil {
-		return fmt.Errorf("Откройте викторину")
+		return r.idle(c)
 	}
 	v := r.session.View("")
 	if v.Index != c.Index || v.Phase != c.Phase {
@@ -171,8 +180,11 @@ func (r *Room) Control(c Command) error {
 	var ok bool
 	switch c.Type {
 	case "address":
-		for _, addr := range r.addresses {
+		for _, n := range r.networks {
+			addr := n.Address
 			if addr == c.Address && v.Phase == "lobby" {
+				r.manual = true
+				r.networkChanged = false
 				r.invite(addr)
 				ok = true
 				break
@@ -181,9 +193,13 @@ func (r *Room) Control(c Command) error {
 	case "close":
 		r.connections = nil
 		r.session = nil
+		r.saved = false
+		r.refreshCatalog()
 		r.id, r.link, r.qr = "", "", ""
 		r.signal()
 		return nil
+	case "retry":
+		ok = v.Phase == "finished" && r.store != nil
 	case "start":
 		ok = len(r.connections) > 0 && r.session.Start()
 	case "skip":

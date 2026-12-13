@@ -3,6 +3,8 @@
     ArrowRight,
     Check,
     FolderOpen,
+    Library,
+    House,
     Maximize2,
     Pause,
     Play,
@@ -15,12 +17,21 @@
     Wifi,
   } from "@lucide/svelte";
   import { connect, player, host, stage } from "./connection.svelte";
+  import Workspace from "./Workspace.svelte";
   import demo from "./demo.json";
   const { ui, send, project, preview } = connect();
   let v = $derived(ui.view);
   let name = $state("");
   let input = $state<HTMLInputElement>();
   let confirmClose = $state(false);
+  let library = $state(false);
+  let current = $derived(
+    v?.networks?.find((n) => v?.link?.startsWith(n.address + "/")),
+  );
+  $effect(() => {
+    if (v?.phase !== "empty") library = false;
+  });
+
   const phases = {
     question: "Приготовьтесь",
     answering: "Время отвечать",
@@ -92,6 +103,16 @@
       >
         <Maximize2 />
       </button>{/if}
+    {#if host && v?.phase === "empty" && v.catalog}
+      <button
+        onclick={() => {
+          library = !library;
+          void send("library");
+        }}
+      >
+        {#if library}<House /> Главная{:else}<Library /> Библиотека{/if}
+      </button>
+    {/if}
     {#if host && v && v.phase !== "empty"}
       <button onclick={project}><Projector /> Проектор</button>
       <button
@@ -105,10 +126,17 @@
   </header>
   <main>
     {#if ui.error}<div role="alert">{ui.error}</div>{/if}
+    {#if host && v?.warning}<div role="alert">{v.warning}</div>{/if}
     {#if confirmClose}
       <div class="panel center">
         <h2>Закрыть комнату?</h2>
-        <p>Участники отключатся. Результаты этой игры будут удалены.</p>
+        <p>
+          {v?.saved
+            ? "Итоги останутся в истории игр."
+            : v?.phase === "lobby"
+              ? "Участники отключатся, приглашение перестанет действовать."
+              : "Итоги не сохранены. При закрытии комнаты они будут потеряны."}
+        </p>
         <div class="row">
           <button onclick={() => (confirmClose = false)}>Отмена</button><button
             class="primary"
@@ -132,6 +160,10 @@
       >
         <div class="eyebrow"><Radio /> Живая викторина</div>
         <h1>Войти в игру</h1>
+        <small>
+          Ведущий может сохранить имя и баллы. Имя будет видно на общем экране.
+          Можно использовать псевдоним.
+        </small>
         <label for="name">Ваше имя</label>
         <input
           id="name"
@@ -152,86 +184,88 @@
       <h2>Подключение…</h2>
     {:else if v.phase === "empty"}
       {#if host}
-        <section class="hero">
-          <div class="intro">
-            <div class="eyebrow"><Radio /> Живая викторина</div>
-            <h1>Соберите всех<br /><em>в одной игре.</em></h1>
-            <p>
-              Откройте викторину и покажите QR-код.<br />Участники смогут
-              ответить с телефонов.
-            </p>
-            <input
-              hidden
-              type="file"
-              accept=".json,application/json"
-              bind:this={input}
-              onchange={loadFile}
-            />
-            <button
-              class="primary"
-              disabled={!ui.online}
-              onclick={() => input?.click()}
-            >
-              <FolderOpen /> Открыть JSON
-            </button>
-          </div>
-          <svg class="orbit" viewBox="0 0 460 400" aria-hidden="true">
-            <defs>
-              <radialGradient id="sphere" cx=".29" cy=".18" r=".83">
-                <stop stop-color="#ffdcfa" /><stop
-                  offset=".28"
-                  stop-color="#c49eff"
-                /><stop offset=".66" stop-color="#7953ef" /><stop
-                  offset="1"
-                  stop-color="#261b56"
-                />
-              </radialGradient>
-              <linearGradient id="ring">
-                <stop stop-color="#9a80ff" /><stop
-                  offset=".5"
-                  stop-color="#f6d7ff"
-                /><stop offset="1" stop-color="#9cefe7" />
-              </linearGradient>
-            </defs>
-            <g transform="rotate(-29 230 200)">
-              {#each [0, 1, 2, 3, 4, 5] as i}<ellipse
-                  cx="230"
-                  cy="200"
-                  rx={155 + i * 14}
-                  ry={46 + i * 11}
+        {#if library}<Workspace view={v} {send} online={ui.online} />{:else}
+          <section class="hero">
+            <div class="intro">
+              <div class="eyebrow"><Radio /> Живая викторина</div>
+              <h1>Соберите всех<br /><em>в одной игре.</em></h1>
+              <p>
+                Откройте викторину и покажите QR-код.<br />Участники смогут
+                ответить с телефонов.
+              </p>
+              <input
+                hidden
+                type="file"
+                accept=".json,application/json"
+                bind:this={input}
+                onchange={loadFile}
+              />
+              <button
+                class="primary"
+                disabled={!ui.online}
+                onclick={() => input?.click()}
+              >
+                <FolderOpen /> Открыть JSON
+              </button>
+            </div>
+            <svg class="orbit" viewBox="0 0 460 400" aria-hidden="true">
+              <defs>
+                <radialGradient id="sphere" cx=".29" cy=".18" r=".83">
+                  <stop stop-color="#ffdcfa" /><stop
+                    offset=".28"
+                    stop-color="#c49eff"
+                  /><stop offset=".66" stop-color="#7953ef" /><stop
+                    offset="1"
+                    stop-color="#261b56"
+                  />
+                </radialGradient>
+                <linearGradient id="ring">
+                  <stop stop-color="#9a80ff" /><stop
+                    offset=".5"
+                    stop-color="#f6d7ff"
+                  /><stop offset="1" stop-color="#9cefe7" />
+                </linearGradient>
+              </defs>
+              <g transform="rotate(-29 230 200)">
+                {#each [0, 1, 2, 3, 4, 5] as i}<ellipse
+                    cx="230"
+                    cy="200"
+                    rx={155 + i * 14}
+                    ry={46 + i * 11}
+                    fill="none"
+                    stroke="#bbadff"
+                    opacity=".26"
+                  />{/each}
+                <circle cx="230" cy="200" r="120" fill="url(#sphere)" />
+                <path
+                  d="M33 200a197 79 0 0 0 394 0"
+                  stroke="url(#ring)"
+                  stroke-width="5"
                   fill="none"
-                  stroke="#bbadff"
-                  opacity=".26"
-                />{/each}
-              <circle cx="230" cy="200" r="120" fill="url(#sphere)" />
+                />
+                <circle cx="92" cy="256" r="13" fill="#91eed4" /><circle
+                  cx="391"
+                  cy="152"
+                  r="9"
+                  fill="#ffd38d"
+                />
+              </g>
               <path
-                d="M33 200a197 79 0 0 0 394 0"
-                stroke="url(#ring)"
-                stroke-width="5"
-                fill="none"
+                d="M360 270q0 23 22 23-22 0-22 23 0-23-22-23 22 0 22-23M95 60q0 13 13 13-13 0-13 13 0-13-13-13 13 0 13-13"
+                fill="white"
               />
-              <circle cx="92" cy="256" r="13" fill="#91eed4" /><circle
-                cx="391"
-                cy="152"
-                r="9"
-                fill="#ffd38d"
-              />
-            </g>
-            <path
-              d="M360 270q0 23 22 23-22 0-22 23 0-23-22-23 22 0 22-23M95 60q0 13 13 13-13 0-13 13 0-13-13-13 13 0 13-13"
-              fill="white"
-            />
-          </svg>
-        </section>
-        <button
-          class="demo"
-          disabled={!ui.online}
-          onclick={() => send("open", { quiz: demo })}
-        >
-          <span class="badge"><Orbit /></span><span>
-            <small>Пробная игра · 3 вопроса</small>{demo.title}
-          </span><ArrowRight />
-        </button>
+            </svg>
+          </section>
+          <button
+            class="demo"
+            disabled={!ui.online}
+            onclick={() => send("open", { quiz: demo })}
+          >
+            <span class="badge"><Orbit /></span><span>
+              <small>Пробная игра · 3 вопроса</small>{demo.title}
+            </span><ArrowRight />
+          </button>
+        {/if}
       {:else}<section class="center">
           <Orbit size={56} />
           <h2>{player ? "Комната закрыта" : "Ожидаем начала игры"}</h2>
@@ -249,26 +283,48 @@
         <h2>{v.title}</h2>
         <div class="split">
           <section class="panel center">
-            {#if v.qr}<img src={v.qr} alt="QR-код комнаты" />{/if}
+            {#if v.link?.startsWith("http://127.")}<p>
+                {host && v.networks?.some((n) => n.kind !== "local")
+                  ? "Для входа с телефона выберите сеть аудитории в списке."
+                  : "Для входа с телефона подключите компьютер к общей сети и выберите её у ведущего."}
+              </p>
+            {:else if v.qr}<img src={v.qr} alt="QR-код комнаты" />{/if}
             <strong>
               {v.link?.startsWith("http://127.")
-                ? "Только на этом компьютере"
+                ? "Эта ссылка работает только на компьютере ведущего"
                 : "Подключитесь к той же сети"}
             </strong>
             <div class="link">{v.link}</div>
-            {#if host && v.addresses && v.addresses.length > 1}
+            {#if host && v.networks && v.networks.length > 1}
               <label class="network">
-                <Wifi /> Адрес комнаты
+                <Wifi /> Сеть
                 <select
                   value={v.link?.split("/?")[0]}
                   onchange={(e) =>
                     send("address", { address: e.currentTarget.value })}
                 >
-                  {#each v.addresses as addr}<option value={addr}>
-                      {addr}
+                  {#each v.networks as n}<option value={n.address}>
+                      {n.label}
                     </option>{/each}
                 </select>
               </label>
+            {/if}
+            {#if host}
+              {#if v.networkChanged && current?.kind !== "local"}<p
+                  class="note"
+                >
+                  Сеть изменилась. Покажите новый QR-код.
+                </p>{/if}
+              {#if current?.kind === "virtual"}<p class="note">
+                  Похоже на виртуальную сеть. С телефона этот адрес может быть
+                  недоступен.
+                </p>{/if}
+              <details class="help">
+                <summary>Телефон не подключается?</summary>Проверьте, что оба
+                устройства в одной сети Wi-Fi. Выберите сеть аудитории в списке.
+                Если гостевая сеть изолирует устройства, попробуйте общую точку
+                доступа.
+              </details>
             {/if}
           </section>
           <section class="panel roster">
@@ -281,6 +337,11 @@
                     Здесь появятся имена участников.
                   </p>{/each}
               </div>
+              <small>
+                {v.warning
+                  ? "Проверьте статус сохранения."
+                  : "Имена и баллы сохранятся на этом компьютере."}
+              </small>
               <button class="preview" onclick={preview}>
                 Войти с этого компьютера
               </button>
@@ -312,9 +373,17 @@
               </div>
             {/each}
           </div>
-          {#if host}<button
+          {#if host}
+            {#if v.saved}<p class="note">Итоги сохранены в истории игр</p>
+            {:else if v.canRetry}<button onclick={() => send("retry")}>
+                Повторить сохранение
+              </button>{/if}
+            <button
               class="primary"
-              onclick={() => (confirmClose = true)}
+              onclick={() => {
+                if (v?.saved) void send("close");
+                else confirmClose = true;
+              }}
             >
               Новая игра <ArrowRight />
             </button>{/if}
