@@ -1,63 +1,143 @@
-# Quiz — живая викторина для аудитории
 
-Викторина в духе Kahoot. Ведущий запускает игру с ноутбука и выводит экран на проектор, студенты заходят с телефонов по QR-коду или ссылке. Ничего устанавливать студентам не нужно.
+# QUIZ NEXUS
 
-## Возможности
+> Knowledge in motion.
 
-- Вопрос появляется на проекторе, затем открываются варианты ответа и идёт таймер.
-- Очки зависят от скорости ответа (можно отключить).
-- После каждого вопроса показывается топ-5, в конце подиум и сводка: точность группы, самый быстрый ответ, самый сложный и самый лёгкий вопрос.
-- Пауза, пропуск этапа, лимит игроков, исключение участника.
-- Студент может обновить страницу или потерять связь и вернуться в игру без потери очков.
-- Счётчик уходов студента со вкладки.
-- Результаты сохраняются в CSV, их можно скачать с экрана ведущего.
+Интерактивная платформа для проведения живых
+викторин, обучения и взаимодействия с аудиторией.
 
-## Запуск
+Quiz Nexus — самостоятельное развитие оригинального
+проекта Quiz, построенное на современной архитектуре
+TypeScript.
 
-Нужен Python 3.10 или новее.
+## Development status
 
-```bash
-pip install -r requirements.txt
-cp questions.example.json questions.json   # свои вопросы пишем в questions.json
-python server.py
+Version: 2.0.0-alpha.1
+
+Проект находится в активной разработке.
+
+## Available features
+
+- Nexus Command Center
+- Aura Design System
+- Aura, Ocean and AMOLED themes
+- Quiz Studio
+- Quiz editor
+- JSON import and export
+- Persistent quiz storage
+- REST API
+- Responsive application interface
+
+## Roadmap
+
+- [x] TypeScript Foundation
+- [x] Application Bootstrap
+- [x] Aura Design System
+- [x] Initial Quiz Studio implementation
+- [ ] Command Center Evolution
+- [ ] Game Engine
+- [ ] Real-time WebSocket Protocol
+- [ ] Live Arena
+- [ ] Mobile Player Experience
+- [ ] Analytics Lab
+- [ ] Cinematic Experience
+- [ ] Production Release
+
+## Technology stack
+
+### Frontend
+
+- React
+- TypeScript
+- Vite
+- Motion
+- Lucide
+- Zustand
+- Recharts
+
+### Backend
+
+- Node.js
+- Fastify
+- WebSocket
+- Zod
+
+### Architecture
+
+- npm Workspaces
+- Shared protocol
+- Modular game engine
+- Shared UI components
+- Vitest
+
+## Getting started
+
+Requirements:
+
+- Node.js 22+
+- npm
+
+Install dependencies:
+
+```sh
+npm ci
 ```
 
-В терминале появятся ссылка для студентов и QR-код. Ведущий открывает `http://localhost:8000/host` на своём ноутбуке (с других устройств эта страница закрыта). Студенты и ноутбук должны быть в одной Wi-Fi сети.
+Start development:
 
-Другой порт: `PORT=9000 python server.py`.
-
-### Если студенты в другой сети
-
-Поднимите туннель (например, [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)) и передайте адрес серверу:
-
-```bash
-PUBLIC_URL=https://xxxx.trycloudflare.com python server.py
+```sh
+npm run dev
 ```
 
-## Формат questions.json
+Frontend: http://localhost:5173
 
-| Поле | Что значит | По умолчанию |
-|---|---|---|
-| `title` | Название теста | |
-| `settings.question_time` | Секунд показывать вопрос до вариантов | 5 |
-| `settings.answer_time` | Секунд на ответ | 20 |
-| `settings.points_correct` | Очки за верный ответ | 1000 |
-| `settings.speed_bonus` | Меньше очков за медленный ответ | true |
-| `settings.shuffle_options` | Перемешивать варианты ответа | true |
-| `settings.max_players` | Лимит участников (необязательно) | без лимита |
-| `questions[].question` | Текст вопроса | |
-| `questions[].options` | Варианты ответа, минимум 2 (на экране удобно 2–4) | |
-| `questions[].correct` | Номер верного варианта, с нуля | |
-| `questions[].shuffle` | `false` не перемешивать варианты этого вопроса | |
+Backend: http://localhost:8787
 
-Пример: [questions.example.json](questions.example.json). При ошибке в файле сервер напишет, какой вопрос некорректен.
+## Production build
 
-## Структура
-
+```sh
+npm run typecheck
+npm run build
+npm start
 ```
-server.py      сервер (FastAPI, WebSocket)
-game.py        логика игры: вопросы, очки, фазы
-static/        экраны ведущего (host.*) и студента (player.*), общая тема theme.css
-questions.example.json
-results/       CSV с результатами игр (создаётся сам, в git не попадает)
+
+Application: http://localhost:8787
+
+## Project structure
+
+```text
+apps/
+  server/       Fastify backend
+  web/          React application
+
+packages/
+  engine/       Game engine
+  protocol/     Shared data contracts
+  ui/           Aura Design System
+
+docs/           Project documentation
+tests/          Automated tests
+data/           Local application storage
 ```
+
+## Project origins
+
+Quiz Nexus originated from Quiz Classic,
+a Python-based interactive quiz platform.
+
+The original project is preserved independently:
+
+https://github.com/artykzxc/quiz
+
+## Author
+
+Artyk Asanov
+
+GitHub: https://github.com/artykzxc
+
+## License
+
+UNLICENSED
+
+Copyright retained by the author.
+

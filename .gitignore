@@ -1,29 +1,40 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
-results/
-questions.json
-.idea/
-.vscode/
-.DS_Store
-# Testing
-.pytest_cache/
-.coverage
-.coverage.*
-htmlcov/
-coverage.xml
 
-# Nexus TypeScript
+# Dependencies
 node_modules/
+
+# Build artifacts
 dist/
-coverage/
 *.tsbuildinfo
+
+# Testing
+coverage/
+
+# Environment
 .env
 .env.*
 !.env.example
+
+# Local application data
+/data/quizzes/
+/data/sessions/
+/data/exports/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
 
-/data/quizzes/
+# Editors
+.idea/
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Temporary files
+.tmp/
+.cache/
+
